@@ -1,9 +1,48 @@
 # 🔥 Card animate per Home Assistant · Ladysman183
 
-![Anteprima](anteprima.png)
-
 Card animate per Home Assistant, **gratis**, in italiano, da copiare e incollare.
-Ogni file contiene già la guida passo passo nei commenti in cima.
+Guarda le anteprime, scegli quella che ti piace e apri la sua cartella: dentro trovi il file YAML e la guida passo passo.
+
+## 🖼️ Galleria
+
+### Pompa di calore · riscaldamento a pavimento
+
+<table>
+<tr>
+<td align="center" width="33%"><a href="pompa-di-calore"><img src="pompa-di-calore/img/v1_base.png" width="260"></a><br><b>V1 BASE</b><br>Scena animata, obiettivo ±0,5°<br><a href="pompa-di-calore">Apri la card →</a></td>
+<td align="center" width="33%"><a href="pompa-di-calore"><img src="pompa-di-calore/img/v2_pro.png" width="260"></a><br><b>V2 PRO</b><br>+ consumi, costi, ore, fotovoltaico<br><a href="pompa-di-calore">Apri la card →</a></td>
+<td align="center" width="33%"><a href="pompa-di-calore"><img src="pompa-di-calore/img/v3_acqua_calda.png" width="260"></a><br><b>V3 ACQUA CALDA</b><br>Pavimento + bollitore con valvola 3 vie<br><a href="pompa-di-calore">Apri la card →</a></td>
+</tr>
+</table>
+
+### Caldaia a gas · centrale termica ibrida
+
+<table>
+<tr>
+<td align="center" width="50%"><a href="caldaia-gas"><img src="caldaia-gas/img/scalda.png" width="300"></a><br><b>Caldaia a gas + termosifoni</b><br>Fiamma che modula, termosifoni che si scaldano<br><a href="caldaia-gas">Apri la card →</a></td>
+<td align="center" width="50%"><a href="ibrido"><img src="ibrido/img/ibrido.png" width="300"></a><br><b>Centrale termica ibrida</b><br>Pompa di calore + gas + termosifoni + pavimento + acqua calda<br><a href="ibrido">Apri la card →</a></td>
+</tr>
+</table>
+
+### Piano cottura
+
+<table>
+<tr>
+<td align="center" width="50%"><a href="piano-cottura"><img src="piano-cottura/img/gas.png" width="300"></a><br><b>Gas</b><br>Fiamme blu che si accendono con i watt<br><a href="piano-cottura">Apri la card →</a></td>
+<td align="center" width="50%"><a href="piano-cottura"><img src="piano-cottura/img/induzione.png" width="300"></a><br><b>Induzione</b><br>Zone che pulsano, livello 0–9<br><a href="piano-cottura">Apri la card →</a></td>
+</tr>
+</table>
+
+### Aspiratore
+
+<table>
+<tr>
+<td align="center" width="50%"><a href="aspiratore"><img src="aspiratore/img/A_ciclone.png" width="300"></a><br><b>A · Bidone ciclone</b><br>Vortice, livello del bidone, pulsante Svuotato<br><a href="aspiratore">Apri la card →</a></td>
+<td align="center" width="50%"><a href="aspiratore"><img src="aspiratore/img/C_hud.png" width="300"></a><br><b>C · HUD vortice</b><br>Quadrante con anello di potenza e polvere risucchiata<br><a href="aspiratore">Apri la card →</a></td>
+</tr>
+</table>
+
+## 📋 Elenco
 
 | Card | Cartella | Package |
 |---|---|---|
@@ -11,13 +50,13 @@ Ogni file contiene già la guida passo passo nei commenti in cima.
 | Pompa di calore · pavimento **V2 PRO** | [`pompa-di-calore`](pompa-di-calore) | sì (lo stesso) |
 | Pompa di calore · pavimento **+ acqua calda V3** | [`pompa-di-calore`](pompa-di-calore) | sì (lo stesso) |
 | Caldaia **a gas + termosifoni** | [`caldaia-gas`](caldaia-gas) | no (serve un termostato `climate.`) |
-| Centrale termica **ibrida** (pompa di calore + gas + termosifoni + pavimento + acqua calda) | [`ibrido`](ibrido) | no (serve un termostato `climate.`) |
+| Centrale termica **ibrida** | [`ibrido`](ibrido) | no (serve un termostato `climate.`) |
 | Piano cottura **a gas** | [`piano-cottura`](piano-cottura) | no |
 | Piano cottura **a induzione** | [`piano-cottura`](piano-cottura) | no |
-| Aspiratore **A · bidone ciclone** (livello bidone + pulsante Svuotato) | [`aspiratore`](aspiratore) | sì |
+| Aspiratore **A · bidone ciclone** | [`aspiratore`](aspiratore) | sì |
 | Aspiratore **C · HUD vortice** | [`aspiratore`](aspiratore) | sì (lo stesso) |
 
-## Prima di iniziare (una volta sola)
+## 🛠️ Prima di iniziare (una volta sola)
 
 1. **HACS** installato → [hacs.xyz](https://hacs.xyz)
 2. **HACS → Frontend → button-card → Scarica**, poi ricarica il browser (Cmd/Ctrl + Shift + R).
@@ -30,12 +69,12 @@ homeassistant:
 
 Poi crea la cartella `/config/packages`.
 
-## Come scaricare
+## ⬇️ Come scaricare
 
 - **Un file solo:** aprilo qui su GitHub → pulsante **Copy raw file** (icona dei due quadratini) → incolla.
 - **Tutto:** pulsante verde **Code → Download ZIP**.
 
-## Problemi comuni
+## ❓ Problemi comuni
 
 | Cosa vedi | Soluzione |
 |---|---|
@@ -45,7 +84,7 @@ Poi crea la cartella `/config/packages`.
 | "Sensore non trovato" sul piano cottura | metti il tuo sensore di potenza in `variables → potenza` |
 | I pulsanti ±0,5° della caldaia non fanno niente | il termostato va cambiato anche nei 3 pulsanti in fondo alla card (Cmd/Ctrl + F) |
 
-## Licenza
+## ❤️ Licenza
 
 Gratis per tutti, nello spirito della community di Home Assistant. Se la condividi o la modifichi, cita il canale 🙏
 📺 **YouTube / TikTok: Ladysman183**
