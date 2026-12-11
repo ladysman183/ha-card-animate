@@ -1,0 +1,188 @@
+# =====================================================================
+#  PIANO COTTURA A INDUZIONE
+#  Zone a induzione con anelli che pulsano e livello 1-9
+#  Autore: Ladysman183 (YouTube / TikTok) - gratis per la community
+#
+#  INSTALLAZIONE PASSO PASSO
+#  1. HACS -> Frontend -> installa "button-card" -> ricarica la pagina (Cmd/Ctrl+Shift+R)
+#  2. Nessun package: questa card non ne ha bisogno
+#  3. Dashboard -> matita (Modifica) -> + Aggiungi card -> scegli "Manuale"
+#  4. Cancella tutto quello che c'e' e incolla QUESTO file intero -> Salva
+#  5. Cambia SOLO le righe sotto "variables:" con le tue entita'
+#     (le trovi in Impostazioni -> Dispositivi e servizi -> Entita')
+#  6. Se compare "--" un sensore non viene trovato: controlla il nome in variables
+# =====================================================================
+type: custom:button-card
+variables:
+  # 1) sensore di POTENZA del piano cottura (W o kW). Se non ce l'hai: presa smart o pinza amperometrica
+  potenza: sensor.piano_cottura_potenza
+  # 2) prezzo della corrente EUR/kWh (input_number). Se non esiste usa 0,25
+  tariffa: input_number.tariffa_energia
+  # 3) circa quanti W per ogni fuoco: 900 = 1 fuoco ogni 900 W (max 4)
+  potenza_zona: 900
+  # 4) sotto questi W il piano risulta spento
+  soglia_w: 30
+show_icon: false
+show_name: false
+show_state: false
+tap_action:
+  action: none
+custom_fields:
+  corpo: |-
+    [[[
+    const st = hass.states;
+    const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+    const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+    const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+    const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+    const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const trova = (nomi, dc) => {
+      const lista = Array.isArray(nomi) ? nomi : [nomi];
+      for (const nome of lista) {
+        if (!nome) continue;
+        if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+        const n = norm(nome);
+        const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+          && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+        if (k) return num(k);
+      }
+      return null;
+    };
+    const tempByName = (nomi) => trova(nomi, 'temperature');
+
+    const v = variables;
+    const w = Math.max(watt(v.potenza) || 0, 0);
+    const trovato = !!st[v.potenza];
+    const on = w > v.soglia_w;
+    const zone = on ? Math.min(4, Math.max(1, Math.ceil(w / v.potenza_zona))) : 0;
+    const perZona = zone ? w / zone : 0;
+    const livello = zone ? Math.max(1, Math.min(9, Math.round(perZona / 2300 * 9))) : 0;
+    const tariffa = num(v.tariffa) || 0.25;
+    const costo = (w / 1000 * tariffa).toFixed(2).replace('.', ',');
+    const ordine = [0, 3, 1, 2];
+
+    const fuochi = () => {
+      const misure = [62, 48, 48, 70];
+      let html = '';
+      for (let i = 0; i < 4; i++) {
+        const acceso = ordine.indexOf(i) < zone;
+        const d = misure[i];
+        const vel = (2.4 - livello * 0.17).toFixed(2);
+        html += `<div class="cell"><div class="zona ${acceso ? 'on' : ''}" style="width:${d}px;height:${d}px;--v:${vel}s;--a:${(0.35 + livello * 0.07).toFixed(2)}"><div class="r r1"></div><div class="r r2"></div><div class="r r3"></div></div><div class="lv ${acceso ? 'on' : ''}">${acceso ? livello : '0'}</div></div>`;
+      }
+      return html;
+    };
+
+    const acc = on ? '#f43f5e' : '#6b7280';
+    return `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div>
+        <div style="font-size:11px;letter-spacing:1.5px;color:#9ca3af;font-weight:700">PIANO COTTURA · INDUZIONE</div>
+        <div style="font-size:36px;font-weight:800;color:#f3f4f6;line-height:1.1">${trovato ? fmtW(w) : '--'}</div>
+        <div style="font-size:12px;color:#d1d5db;display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:50%;background:${acc};box-shadow:0 0 8px ${acc}"></span>${!trovato ? 'Sensore non trovato: controlla variables' : (on ? zone + (zone > 1 ? ' fuochi accesi' : ' fuoco acceso') : 'Spento')}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:11px;color:#9ca3af">Costo ora</div>
+        <div style="font-size:24px;font-weight:800;color:${acc}">${costo} €/h</div>
+        <div style="font-size:11px;color:#9ca3af">Livello ${on ? livello : 0}/9</div>
+      </div>
+    </div>
+    <div class="hob">${fuochi()}</div>
+    <div class="tasti">${[0,1,2,3,4,5,6,7,8,9].map(n => `<span class="${on && n <= livello ? 'on' : ''}">${n}</span>`).join('')}</div>`;
+    ]]]
+styles:
+  grid:
+  - grid-template-areas: '"corpo"'
+  - grid-template-columns: 1fr
+  card:
+  - padding: 16px
+  - border-radius: 20px
+  - background: linear-gradient(160deg,#18191d 0%,#0e0f12 100%)
+  - border: |-
+      [[[
+      const st = hass.states;
+      const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+      const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+      const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+      const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+      const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const trova = (nomi, dc) => {
+        const lista = Array.isArray(nomi) ? nomi : [nomi];
+        for (const nome of lista) {
+          if (!nome) continue;
+          if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+          const n = norm(nome);
+          const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+            && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+          if (k) return num(k);
+        }
+        return null;
+      };
+      const tempByName = (nomi) => trova(nomi, 'temperature');
+
+      const v = variables;
+      const w = Math.max(watt(v.potenza) || 0, 0);
+      const trovato = !!st[v.potenza];
+      const on = w > v.soglia_w;
+      const zone = on ? Math.min(4, Math.max(1, Math.ceil(w / v.potenza_zona))) : 0;
+      const perZona = zone ? w / zone : 0;
+      const livello = zone ? Math.max(1, Math.min(9, Math.round(perZona / 2300 * 9))) : 0;
+      const tariffa = num(v.tariffa) || 0.25;
+      const costo = (w / 1000 * tariffa).toFixed(2).replace('.', ',');
+      const ordine = [0, 3, 1, 2];
+      return on ? '1.5px solid rgba(244,63,94,0.75)' : '1.5px solid rgba(75,85,99,0.6)';
+      ]]]
+  - box-shadow: |-
+      [[[
+      const st = hass.states;
+      const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+      const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+      const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+      const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+      const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const trova = (nomi, dc) => {
+        const lista = Array.isArray(nomi) ? nomi : [nomi];
+        for (const nome of lista) {
+          if (!nome) continue;
+          if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+          const n = norm(nome);
+          const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+            && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+          if (k) return num(k);
+        }
+        return null;
+      };
+      const tempByName = (nomi) => trova(nomi, 'temperature');
+
+      const v = variables;
+      const w = Math.max(watt(v.potenza) || 0, 0);
+      const trovato = !!st[v.potenza];
+      const on = w > v.soglia_w;
+      const zone = on ? Math.min(4, Math.max(1, Math.ceil(w / v.potenza_zona))) : 0;
+      const perZona = zone ? w / zone : 0;
+      const livello = zone ? Math.max(1, Math.min(9, Math.round(perZona / 2300 * 9))) : 0;
+      const tariffa = num(v.tariffa) || 0.25;
+      const costo = (w / 1000 * tariffa).toFixed(2).replace('.', ',');
+      const ordine = [0, 3, 1, 2];
+      return on ? '0 0 26px rgba(244,63,94,0.18)' : 'none';
+      ]]]
+  custom_fields:
+    corpo:
+    - text-align: left
+extra_styles: |
+  @keyframes ring { 0% { transform: scale(.55); opacity: var(--a); } 100% { transform: scale(1.05); opacity: 0; } }
+  @keyframes core { 0%,100% { box-shadow: 0 0 10px 2px rgba(244,63,94,.35), inset 0 0 14px rgba(244,63,94,.35); } 50% { box-shadow: 0 0 24px 6px rgba(249,115,22,.55), inset 0 0 22px rgba(249,115,22,.5); } }
+  .hob { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 14px; border-radius: 16px; background: radial-gradient(120% 90% at 30% 10%,#1f2329 0%,#08090b 70%); border: 1px solid rgba(255,255,255,0.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+  .cell { height: 88px; display: flex; align-items: center; justify-content: center; position: relative; }
+  .zona { position: relative; border-radius: 50%; border: 1.5px solid rgba(148,163,184,.25); display: flex; align-items: center; justify-content: center; }
+  .zona::before { content: ''; position: absolute; inset: 22%; border-radius: 50%; border: 1px dashed rgba(148,163,184,.18); }
+  .zona.on { border-color: rgba(244,63,94,.85); animation: core 1.8s ease-in-out infinite; }
+  .zona .r { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #fb7185; opacity: 0; }
+  .zona.on .r { animation: ring var(--v) ease-out infinite; }
+  .zona.on .r2 { animation-delay: calc(var(--v) / 3); }
+  .zona.on .r3 { animation-delay: calc(var(--v) / 1.5); }
+  .lv { position: absolute; right: 4px; bottom: 2px; font: 700 13px/1 monospace; color: #374151; }
+  .lv.on { color: #fb7185; text-shadow: 0 0 6px #f43f5e; }
+  .tasti { display: flex; justify-content: space-between; margin-top: 10px; padding: 6px 10px; border-radius: 10px; background: #0b0c0f; border: 1px solid rgba(255,255,255,.06); }
+  .tasti span { font: 700 12px/1 monospace; color: #374151; }
+  .tasti span.on { color: #fb7185; text-shadow: 0 0 6px #f43f5e; }

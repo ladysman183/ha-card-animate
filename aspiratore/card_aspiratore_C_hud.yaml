@@ -1,0 +1,272 @@
+# =====================================================================
+#  ASPIRATORE · PROPOSTA C (HUD VORTICE)
+#  Quadrante HUD con anello di potenza, vortice e polvere risucchiata al centro
+#  Autore: Ladysman183 (YouTube / TikTok) - gratis per la community
+#
+#  INSTALLAZIONE PASSO PASSO
+#  1. HACS -> Frontend -> installa "button-card" -> ricarica la pagina (Cmd/Ctrl+Shift+R)
+#  2. Package: aspiratore_card.yaml in /config/packages/ -> Verifica configurazione -> RIAVVIA
+#  3. Dashboard -> matita (Modifica) -> + Aggiungi card -> scegli "Manuale"
+#  4. Cancella tutto quello che c'e' e incolla QUESTO file intero -> Salva
+#  5. Cambia SOLO le righe sotto "variables:" con le tue entita'
+#     (le trovi in Impostazioni -> Dispositivi e servizi -> Entita')
+#  6. Se compare "--" un sensore non viene trovato: controlla il nome in variables
+# =====================================================================
+type: custom:button-card
+variables:
+  # 1) presa/interruttore dell aspiratore (pulsante Accendi/Spegni)
+  interruttore: switch.aspiratore
+  # 2) sensore di potenza della presa (W o kW)
+  potenza: sensor.aspiratore_potenza
+  # 3) facoltativo: corrente in ampere
+  corrente: sensor.aspiratore_corrente
+  # 4) sopra questi W (e con la presa accesa) la card dice "Sta aspirando"
+  soglia_w: 150
+  # 5) W a piena potenza: serve per la velocita della turbina e la barra
+  potenza_max: 1800
+  # 6) kWh oggi / mese e tempo di oggi: li crea il package
+  oggi_kwh: sensor.aspiratore_energia_oggi
+  mese_kwh: sensor.aspiratore_energia_mese
+  minuti_oggi: sensor.aspiratore_tempo_oggi
+  # 7) prezzo corrente EUR/kWh (input_number). Se non esiste usa 0,25
+  tariffa: input_number.tariffa_energia
+  # 8) scritta in alto nella card
+  titolo: ASPIRATORE
+show_icon: false
+show_name: false
+show_state: false
+tap_action:
+  action: none
+custom_fields:
+  corpo: |-
+    [[[
+    const st = hass.states;
+    const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+    const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+    const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+    const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+    const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const trova = (nomi, dc) => {
+      const lista = Array.isArray(nomi) ? nomi : [nomi];
+      for (const nome of lista) {
+        if (!nome) continue;
+        if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+        const n = norm(nome);
+        const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+          && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+        if (k) return num(k);
+      }
+      return null;
+    };
+    const tempByName = (nomi) => trova(nomi, 'temperature');
+
+    const v = variables;
+    const sw = st[v.interruttore];
+    const swOn = sw ? sw.state === 'on' : false;
+    const wRaw = Math.max(watt(v.potenza) || 0, 0);
+    const on = swOn && wRaw > v.soglia_w;
+    const w = swOn ? wRaw : 0;
+    const mode = on ? 'on' : (swOn ? 'idle' : 'off');
+
+    const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+    const f = on ? clamp(w / v.potenza_max, 0.15, 1) : 0;
+    const acc = mode === 'on' ? '#22d3ee' : (mode === 'idle' ? '#fbbf24' : '#6b7280');
+    const label = mode === 'on' ? 'Sta aspirando' : (mode === 'idle' ? 'Acceso · in attesa' : 'Spento');
+    const amp = num(v.corrente);
+    const tar = num(v.tariffa) || 0.25;
+    const kO = num(v.oggi_kwh), kM = num(v.mese_kwh), mO = num(v.minuti_oggi);
+    const eur = (x) => x === null ? '--' : (x * tar).toFixed(2).replace('.', ',') + ' €';
+    const kwh = (x) => x === null ? '--' : x.toFixed(2).replace('.', ',') + ' kWh';
+    const durata = (h) => { if (h === null) return '--'; const m = Math.round(h * 60); return m >= 60 ? Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm' : m + ' min'; };
+    const tile = (ic, lab, val, sub, col) => `<div class="tl"><div class="tl-h"><ha-icon icon="${ic}" style="--mdc-icon-size:14px;color:${col}"></ha-icon>${lab}</div><div class="tl-v">${val}</div><div class="tl-s">${sub}</div></div>`;
+    const head = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div>
+        <div style="font-size:11px;letter-spacing:1.5px;color:#9ca3af;font-weight:700">${v.titolo}</div>
+        <div style="font-size:42px;font-weight:800;color:#f3f4f6;line-height:1.05">${fmtW(w)}</div>
+        <div style="font-size:12px;color:#d1d5db;display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:50%;background:${acc};box-shadow:0 0 8px ${acc}"></span>${label}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:11px;color:#9ca3af">Costo ora</div>
+        <div style="font-size:26px;font-weight:800;color:${acc}">${(w / 1000 * tar).toFixed(2).replace('.', ',')} €/h</div>
+        <div style="font-size:11px;color:#9ca3af">${amp === null || !swOn ? '' : amp.toFixed(2).replace('.', ',') + ' A'}</div>
+      </div>
+    </div>`;
+
+    const pc = Math.round(f * 100);
+    const sp = on ? (2.4 - 1.6 * f).toFixed(2) : 0;
+    let pts = '';
+    if (on) { const n = 8 + Math.round(f * 8); for (let i = 0; i < n; i++) { const a = Math.round(i * 360 / n); pts += `<i class="pt" style="--a:${a}deg;animation-duration:${(1.8 - 1.0 * f).toFixed(2)}s;animation-delay:${(i * 0.13).toFixed(2)}s"></i>`; } }
+    return head + `
+    <div class="hud">
+      <div class="ring" style="background:conic-gradient(${acc} 0 ${pc}%, rgba(255,255,255,.07) ${pc}% 100%)"></div>
+      <div class="ticks"></div>
+      <div class="spiral" style="animation:${on ? `spin ${sp}s linear infinite` : 'none'};opacity:${on ? 1 : 0.15}"></div>
+      <div class="spiral s2" style="animation:${on ? `spin ${(sp * 1.6).toFixed(2)}s linear infinite reverse` : 'none'};opacity:${on ? 0.6 : 0}"></div>
+      <div class="orbit">${pts}</div>
+      <div class="core" style="box-shadow:0 0 ${on ? 34 : 6}px color-mix(in srgb, ${acc} ${on ? 45 : 10}%, transparent) inset, 0 0 ${on ? 20 : 0}px color-mix(in srgb, ${acc} 30%, transparent)">
+        <ha-icon icon="mdi:vacuum" style="--mdc-icon-size:18px;color:${acc}"></ha-icon>
+        <b>${pc}%</b><span>aspirazione</span>
+      </div>
+    </div>
+    <div class="tiles">
+      ${tile('mdi:timer-outline', 'Oggi', durata(mO), 'di aspirazione', '#22d3ee')}
+      ${tile('mdi:lightning-bolt-circle', 'Consumo oggi', kwh(kO), eur(kO), '#38bdf8')}
+      ${tile('mdi:calendar-month', 'Mese', kwh(kM), eur(kM), '#818cf8')}
+    </div>`;
+    ]]]
+  comandi:
+    card:
+      type: grid
+      columns: 2
+      square: false
+      cards:
+      - type: custom:button-card
+        name: |-
+          [[[
+          return states['switch.aspiratore'] && states['switch.aspiratore'].state === 'on' ? 'Spegni' : 'Accendi';
+          ]]]
+        show_icon: true
+        tap_action:
+          action: perform-action
+          perform_action: switch.toggle
+          target:
+            entity_id: switch.aspiratore
+        styles:
+          card:
+          - height: 38px
+          - border-radius: 12px
+          - background: rgba(255,255,255,0.05)
+          - border: 1px solid rgba(255,255,255,0.08)
+          - box-shadow: none
+          - padding: 0 8px
+          name:
+          - font-size: 13px
+          - font-weight: '600'
+          - color: '#e5e7eb'
+          grid:
+          - grid-template-areas: '"i n"'
+          - grid-template-columns: 22px 1fr
+          icon:
+          - color: '#22d3ee'
+        icon: mdi:power
+        size: 18px
+      - type: custom:button-card
+        name: Storico
+        show_icon: true
+        tap_action:
+          action: more-info
+          entity: sensor.aspiratore_potenza
+        styles:
+          card:
+          - height: 38px
+          - border-radius: 12px
+          - background: rgba(255,255,255,0.05)
+          - border: 1px solid rgba(255,255,255,0.08)
+          - box-shadow: none
+          - padding: 0 8px
+          name:
+          - font-size: 13px
+          - font-weight: '600'
+          - color: '#e5e7eb'
+          grid:
+          - grid-template-areas: '"i n"'
+          - grid-template-columns: 22px 1fr
+          icon:
+          - color: '#818cf8'
+        icon: mdi:chart-line
+        size: 18px
+styles:
+  grid:
+  - grid-template-areas: '"corpo" "comandi"'
+  - grid-template-columns: 1fr
+  - row-gap: 12px
+  card:
+  - padding: 16px
+  - border-radius: 20px
+  - background: linear-gradient(160deg,#1a1e24 0%,#12151a 100%)
+  - border: |-
+      [[[
+      const st = hass.states;
+      const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+      const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+      const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+      const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+      const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const trova = (nomi, dc) => {
+        const lista = Array.isArray(nomi) ? nomi : [nomi];
+        for (const nome of lista) {
+          if (!nome) continue;
+          if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+          const n = norm(nome);
+          const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+            && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+          if (k) return num(k);
+        }
+        return null;
+      };
+      const tempByName = (nomi) => trova(nomi, 'temperature');
+
+      const v = variables;
+      const sw = st[v.interruttore];
+      const swOn = sw ? sw.state === 'on' : false;
+      const wRaw = Math.max(watt(v.potenza) || 0, 0);
+      const on = swOn && wRaw > v.soglia_w;
+      const w = swOn ? wRaw : 0;
+      const mode = on ? 'on' : (swOn ? 'idle' : 'off');
+
+      return mode === 'on' ? '1.5px solid #22d3ee' : (mode === 'idle' ? '1.5px solid #fbbf2499' : '1.5px solid #4b5563');
+      ]]]
+  - box-shadow: |-
+      [[[
+      const st = hass.states;
+      const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+      const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+      const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+      const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+      const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const trova = (nomi, dc) => {
+        const lista = Array.isArray(nomi) ? nomi : [nomi];
+        for (const nome of lista) {
+          if (!nome) continue;
+          if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+          const n = norm(nome);
+          const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+            && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+          if (k) return num(k);
+        }
+        return null;
+      };
+      const tempByName = (nomi) => trova(nomi, 'temperature');
+
+      const v = variables;
+      const sw = st[v.interruttore];
+      const swOn = sw ? sw.state === 'on' : false;
+      const wRaw = Math.max(watt(v.potenza) || 0, 0);
+      const on = swOn && wRaw > v.soglia_w;
+      const w = swOn ? wRaw : 0;
+      const mode = on ? 'on' : (swOn ? 'idle' : 'off');
+
+      return mode === 'on' ? '0 0 24px rgba(34,211,238,0.18)' : 'none';
+      ]]]
+  custom_fields:
+    corpo:
+    - text-align: left
+extra_styles: |
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes inward { 0% { transform: rotate(var(--a)) translateX(92px) scale(1); opacity: 0; } 15% { opacity: 1; } 100% { transform: rotate(calc(var(--a) + 300deg)) translateX(10px) scale(.3); opacity: 0; } }
+  .hud { position: relative; width: 210px; height: 210px; margin: 14px auto 0; }
+  .ring { position: absolute; inset: 0; border-radius: 50%; -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%); mask: radial-gradient(circle, transparent 62%, #000 63%); }
+  .ticks { position: absolute; inset: 14px; border-radius: 50%; background: repeating-conic-gradient(rgba(255,255,255,.18) 0 1deg, transparent 1deg 10deg); -webkit-mask: radial-gradient(circle, transparent 82%, #000 83%); mask: radial-gradient(circle, transparent 82%, #000 83%); }
+  .spiral { position: absolute; inset: 30px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 60%, rgba(165,243,252,.45) 85%, transparent 100%); }
+  .spiral.s2 { inset: 52px; background: conic-gradient(from 90deg, transparent 0 55%, rgba(34,211,238,.4) 85%, transparent 100%); }
+  .orbit { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  .pt { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: #e5e7eb; box-shadow: 0 0 6px #fff; animation: inward 1.5s linear infinite; }
+  .core { position: absolute; inset: 56px; border-radius: 50%; background: radial-gradient(circle, #0b3a44 0%, #0b1114 72%); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 2; }
+  .core b { font-size: 26px; font-weight: 800; color: #f3f4f6; line-height: 1.1; }
+  .core span { font-size: 10px; color: #9ca3af; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .tl { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 7px 9px; }
+  .tl-h { display: flex; align-items: center; gap: 4px; font-size: 10px; color: #9ca3af; font-weight: 600; }
+  .tl-v { font-size: 15px; font-weight: 800; color: #f3f4f6; margin-top: 2px; white-space: nowrap; }
+  .tl-s { font-size: 10px; color: #6b7280; min-height: 12px; }

@@ -1,0 +1,93 @@
+# =====================================================================
+#  ASPIRAZIONE CENTRALIZZATA - package
+#  File: /config/packages/aspiratore_card.yaml
+#
+#  PASSO UNICO: sostituisci switch.aspiratore e sensor.aspiratore_potenza
+#  con la presa e il sensore di potenza del TUO aspiratore.
+#  Alcune prese restano "bloccate" su valori alti
+#  anche da spenta: per questo i consumi si ricalcolano da una potenza
+#  "pulita" che vale 0 quando l'interruttore e' spento.
+#  Crea:
+#   - sensor.aspiratore_potenza_reale       (W, 0 se spento)
+#   - binary_sensor.aspiratore_in_funzione  (sopra 150 W)
+#   - sensor.aspiratore_energia_calcolata   (kWh totali)
+#   - sensor.aspiratore_energia_oggi / _mese
+#   - sensor.aspiratore_tempo_oggi          (ore di aspirazione oggi)
+#   - sensor.aspiratore_ore_bidone          (ore di uso dall'ultimo svuotamento,
+#                                            si azzera col pulsante "Svuotato")
+#   - input_number.aspiratore_capacita_bidone (ore di uso per riempire il bidone)
+# =====================================================================
+
+input_number:
+  aspiratore_capacita_bidone:
+    name: Aspiratore capacita bidone
+    icon: mdi:delete-variant
+    min: 1
+    max: 50
+    step: 0.5
+    unit_of_measurement: h
+    mode: box
+
+template:
+  - sensor:
+      - name: Aspiratore potenza reale
+        unique_id: aspiratore_potenza_reale
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        icon: mdi:vacuum
+        state: >
+          {% if is_state('switch.aspiratore', 'on') %}
+            {% set s = 'sensor.aspiratore_potenza' %}
+            {{ (states(s) | float(0) * (1000 if state_attr(s, 'unit_of_measurement') == 'kW' else 1)) | round(0) }}
+          {% else %}0{% endif %}
+        availability: "{{ has_value('switch.aspiratore') }}"
+      - name: Aspiratore funzionamento
+        unique_id: aspiratore_funzionamento
+        icon: mdi:vacuum
+        state: "{{ 1 if is_state('binary_sensor.aspiratore_in_funzione', 'on') else 0 }}"
+  - binary_sensor:
+      - name: Aspiratore in funzione
+        unique_id: aspiratore_in_funzione
+        device_class: running
+        icon: mdi:vacuum
+        state: "{{ states('sensor.aspiratore_potenza_reale') | float(0) > 150 }}"
+        delay_off: "00:00:20"
+
+sensor:
+  - platform: integration
+    source: sensor.aspiratore_potenza_reale
+    name: Aspiratore energia calcolata
+    unique_id: aspiratore_energia_calcolata
+    unit_prefix: k
+    round: 3
+    method: left
+    max_sub_interval:
+      minutes: 2
+  - platform: integration
+    source: sensor.aspiratore_funzionamento
+    name: Aspiratore ore uso totali
+    unique_id: aspiratore_ore_uso_totali
+    unit_time: h
+    round: 3
+    method: left
+    max_sub_interval:
+      minutes: 1
+  - platform: history_stats
+    name: Aspiratore tempo oggi
+    unique_id: aspiratore_tempo_oggi
+    entity_id: binary_sensor.aspiratore_in_funzione
+    state: "on"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+
+utility_meter:
+  aspiratore_energia_oggi:
+    source: sensor.aspiratore_energia_calcolata
+    cycle: daily
+  aspiratore_energia_mese:
+    source: sensor.aspiratore_energia_calcolata
+    cycle: monthly
+  aspiratore_ore_bidone:
+    source: sensor.aspiratore_ore_uso_totali

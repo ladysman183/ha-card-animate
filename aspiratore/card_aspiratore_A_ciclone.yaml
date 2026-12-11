@@ -1,0 +1,325 @@
+# =====================================================================
+#  ASPIRATORE · PROPOSTA A (BIDONE CICLONE)
+#  Bidone con vortice animato, tubo che aspira, livello del bidone e pulsante Svuotato
+#  Autore: Ladysman183 (YouTube / TikTok) - gratis per la community
+#
+#  INSTALLAZIONE PASSO PASSO
+#  1. HACS -> Frontend -> installa "button-card" -> ricarica la pagina (Cmd/Ctrl+Shift+R)
+#  2. Package: aspiratore_card.yaml in /config/packages/ -> Verifica configurazione -> RIAVVIA
+#  3. Dashboard -> matita (Modifica) -> + Aggiungi card -> scegli "Manuale"
+#  4. Cancella tutto quello che c'e' e incolla QUESTO file intero -> Salva
+#  5. Cambia SOLO le righe sotto "variables:" con le tue entita'
+#     (le trovi in Impostazioni -> Dispositivi e servizi -> Entita')
+#  6. Se compare "--" un sensore non viene trovato: controlla il nome in variables
+# =====================================================================
+type: custom:button-card
+variables:
+  # 1) presa/interruttore dell aspiratore (pulsante Accendi/Spegni)
+  interruttore: switch.aspiratore
+  # 2) sensore di potenza della presa (W o kW)
+  potenza: sensor.aspiratore_potenza
+  # 3) facoltativo: corrente in ampere
+  corrente: sensor.aspiratore_corrente
+  # 4) sopra questi W (e con la presa accesa) la card dice "Sta aspirando"
+  soglia_w: 150
+  # 5) W a piena potenza: serve per la velocita della turbina e la barra
+  potenza_max: 1800
+  # 6) kWh oggi / mese e tempo di oggi: li crea il package
+  oggi_kwh: sensor.aspiratore_energia_oggi
+  mese_kwh: sensor.aspiratore_energia_mese
+  minuti_oggi: sensor.aspiratore_tempo_oggi
+  # 7) prezzo corrente EUR/kWh (input_number). Se non esiste usa 0,25
+  tariffa: input_number.tariffa_energia
+  # 8) scritta in alto nella card
+  titolo: ASPIRATORE
+  # 9) ore di uso dall ultimo svuotamento (le crea il package)
+  ore_bidone: sensor.aspiratore_ore_bidone
+  # 10) dopo quante ore di uso il bidone e pieno (aiutante creato dal package)
+  capacita_ore: input_number.aspiratore_capacita_bidone
+show_icon: false
+show_name: false
+show_state: false
+tap_action:
+  action: none
+custom_fields:
+  corpo: |-
+    [[[
+    const st = hass.states;
+    const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+    const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+    const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+    const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+    const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const trova = (nomi, dc) => {
+      const lista = Array.isArray(nomi) ? nomi : [nomi];
+      for (const nome of lista) {
+        if (!nome) continue;
+        if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+        const n = norm(nome);
+        const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+          && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+        if (k) return num(k);
+      }
+      return null;
+    };
+    const tempByName = (nomi) => trova(nomi, 'temperature');
+
+    const v = variables;
+    const sw = st[v.interruttore];
+    const swOn = sw ? sw.state === 'on' : false;
+    const wRaw = Math.max(watt(v.potenza) || 0, 0);
+    const on = swOn && wRaw > v.soglia_w;
+    const w = swOn ? wRaw : 0;
+    const mode = on ? 'on' : (swOn ? 'idle' : 'off');
+
+    const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+    const f = on ? clamp(w / v.potenza_max, 0.15, 1) : 0;
+    const acc = mode === 'on' ? '#22d3ee' : (mode === 'idle' ? '#fbbf24' : '#6b7280');
+    const label = mode === 'on' ? 'Sta aspirando' : (mode === 'idle' ? 'Acceso · in attesa' : 'Spento');
+    const amp = num(v.corrente);
+    const tar = num(v.tariffa) || 0.25;
+    const kO = num(v.oggi_kwh), kM = num(v.mese_kwh), mO = num(v.minuti_oggi);
+    const eur = (x) => x === null ? '--' : (x * tar).toFixed(2).replace('.', ',') + ' €';
+    const kwh = (x) => x === null ? '--' : x.toFixed(2).replace('.', ',') + ' kWh';
+    const durata = (h) => { if (h === null) return '--'; const m = Math.round(h * 60); return m >= 60 ? Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm' : m + ' min'; };
+    const tile = (ic, lab, val, sub, col) => `<div class="tl"><div class="tl-h"><ha-icon icon="${ic}" style="--mdc-icon-size:14px;color:${col}"></ha-icon>${lab}</div><div class="tl-v">${val}</div><div class="tl-s">${sub}</div></div>`;
+    const head = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div>
+        <div style="font-size:11px;letter-spacing:1.5px;color:#9ca3af;font-weight:700">${v.titolo}</div>
+        <div style="font-size:42px;font-weight:800;color:#f3f4f6;line-height:1.05">${fmtW(w)}</div>
+        <div style="font-size:12px;color:#d1d5db;display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:50%;background:${acc};box-shadow:0 0 8px ${acc}"></span>${label}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:11px;color:#9ca3af">Costo ora</div>
+        <div style="font-size:26px;font-weight:800;color:${acc}">${(w / 1000 * tar).toFixed(2).replace('.', ',')} €/h</div>
+        <div style="font-size:11px;color:#9ca3af">${amp === null || !swOn ? '' : amp.toFixed(2).replace('.', ',') + ' A'}</div>
+      </div>
+    </div>`;
+
+    const oreB = num(v.ore_bidone), cap = num(v.capacita_ore) || 8;
+    const pieno = oreB === null ? null : clamp(oreB / cap, 0, 1);
+    const pc = pieno === null ? null : Math.round(pieno * 100);
+    const binCol = pc === null ? '#64748b' : (pc < 60 ? '#22d3ee' : (pc < 85 ? '#fbbf24' : '#ef4444'));
+    const sp = on ? (1.4 - 0.9 * f).toFixed(2) : 0;
+    let rings = '';
+    const rr = [[86, 20, 0], [72, 17, 20], [58, 14, 38], [44, 12, 54], [30, 10, 68]];
+    rr.forEach((r, i) => { rings += `<s style="top:${r[2]}px;width:${r[0]}px;height:${r[1]}px;margin-left:-${r[0] / 2}px;animation:${on ? `swirl ${sp}s linear infinite ${(i * 0.08).toFixed(2)}s` : 'none'};opacity:${on ? 0.9 : 0.25}"></s>`; });
+    let motes = '';
+    if (on) { for (let i = 0; i < 6; i++) motes += `<i class="mote" style="top:${10 + i * 12}%;animation-duration:${(sp * (0.8 + i * 0.1)).toFixed(2)}s;animation-delay:${(i * 0.15).toFixed(2)}s"></i>`; }
+    let dust = '';
+    if (on) { const n = 5 + Math.round(f * 6); for (let i = 0; i < n; i++) dust += `<i class="dust" style="animation-duration:${(1.3 - 0.7 * f).toFixed(2)}s;animation-delay:${(i * 0.18).toFixed(2)}s"></i>`; }
+    return head + `
+    <div class="scena">
+      <div class="tubo"><svg viewBox="0 0 130 120" preserveAspectRatio="none"><path d="M0 110 C 40 110, 30 30, 128 40" fill="none" stroke="${on ? acc : '#4b5563'}" stroke-opacity="${on ? 0.55 : 0.5}" stroke-width="10" stroke-linecap="round"/><path d="M0 110 C 40 110, 30 30, 128 40" fill="none" stroke="#0f1215" stroke-width="4" stroke-linecap="round" stroke-dasharray="${on ? '3 9' : '0'}" style="animation:${on ? `hose ${(1.2 - 0.6 * f).toFixed(2)}s linear infinite` : 'none'}"/></svg>${dust}</div>
+      <div class="bidone">
+        <div class="testa" style="border-color:${on ? acc + '99' : 'rgba(255,255,255,.12)'}"><b class="maniglia"></b><span class="led" style="background:${acc};box-shadow:0 0 8px ${acc}"></span><span class="txt">${mode === 'on' ? 'ON' : (mode === 'idle' ? 'PRONTO' : 'OFF')}</span></div>
+        <div class="fusto" style="box-shadow:${on ? '0 0 18px ' + acc + '44' : 'none'}">
+          <div class="finestra"><div class="vortice">${rings}</div>${motes}<div class="polvere" style="height:${pc === null ? 20 : Math.max(6, pc * 0.9)}%;background:linear-gradient(0deg, color-mix(in srgb, ${binCol} 55%, #374151), color-mix(in srgb, ${binCol} 20%, #1f2937))"></div></div>
+        </div>
+        <div class="ruote"><i></i><i></i><i></i></div>
+      </div>
+    </div>
+    <div class="tiles">
+      ${tile('mdi:timer-outline', 'Oggi', durata(mO), 'di aspirazione', '#22d3ee')}
+      ${tile('mdi:lightning-bolt-circle', 'Consumo oggi', kwh(kO), eur(kO), '#38bdf8')}
+      ${tile('mdi:delete-variant', 'Bidone', pc === null ? '--' : pc + '%', pc === null ? '' : (pc >= 85 ? 'da svuotare!' : durata(oreB) + ' di uso'), binCol)}
+    </div>`;
+    ]]]
+  comandi:
+    card:
+      type: grid
+      columns: 3
+      square: false
+      cards:
+      - type: custom:button-card
+        name: |-
+          [[[
+          return states['switch.aspiratore'] && states['switch.aspiratore'].state === 'on' ? 'Spegni' : 'Accendi';
+          ]]]
+        show_icon: true
+        tap_action:
+          action: perform-action
+          perform_action: switch.toggle
+          target:
+            entity_id: switch.aspiratore
+        styles:
+          card:
+          - height: 38px
+          - border-radius: 12px
+          - background: rgba(255,255,255,0.05)
+          - border: 1px solid rgba(255,255,255,0.08)
+          - box-shadow: none
+          - padding: 0 8px
+          name:
+          - font-size: 13px
+          - font-weight: '600'
+          - color: '#e5e7eb'
+          grid:
+          - grid-template-areas: '"i n"'
+          - grid-template-columns: 22px 1fr
+          icon:
+          - color: '#22d3ee'
+        icon: mdi:power
+        size: 18px
+      - type: custom:button-card
+        name: Svuotato
+        show_icon: true
+        tap_action:
+          action: perform-action
+          perform_action: utility_meter.calibrate
+          target:
+            entity_id: sensor.aspiratore_ore_bidone
+          data:
+            value: '0'
+          confirmation:
+            text: Hai svuotato il bidone? Il contatore riparte da 0%.
+        styles:
+          card:
+          - height: 38px
+          - border-radius: 12px
+          - background: rgba(255,255,255,0.05)
+          - border: 1px solid rgba(255,255,255,0.08)
+          - box-shadow: none
+          - padding: 0 8px
+          name:
+          - font-size: 13px
+          - font-weight: '600'
+          - color: '#e5e7eb'
+          grid:
+          - grid-template-areas: '"i n"'
+          - grid-template-columns: 22px 1fr
+          icon:
+          - color: '#fbbf24'
+        icon: mdi:delete-empty
+        size: 18px
+      - type: custom:button-card
+        name: Storico
+        show_icon: true
+        tap_action:
+          action: more-info
+          entity: sensor.aspiratore_potenza
+        styles:
+          card:
+          - height: 38px
+          - border-radius: 12px
+          - background: rgba(255,255,255,0.05)
+          - border: 1px solid rgba(255,255,255,0.08)
+          - box-shadow: none
+          - padding: 0 8px
+          name:
+          - font-size: 13px
+          - font-weight: '600'
+          - color: '#e5e7eb'
+          grid:
+          - grid-template-areas: '"i n"'
+          - grid-template-columns: 22px 1fr
+          icon:
+          - color: '#818cf8'
+        icon: mdi:chart-line
+        size: 18px
+styles:
+  grid:
+  - grid-template-areas: '"corpo" "comandi"'
+  - grid-template-columns: 1fr
+  - row-gap: 12px
+  card:
+  - padding: 16px
+  - border-radius: 20px
+  - background: linear-gradient(160deg,#1a1e24 0%,#12151a 100%)
+  - border: |-
+      [[[
+      const st = hass.states;
+      const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+      const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+      const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+      const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+      const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const trova = (nomi, dc) => {
+        const lista = Array.isArray(nomi) ? nomi : [nomi];
+        for (const nome of lista) {
+          if (!nome) continue;
+          if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+          const n = norm(nome);
+          const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+            && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+          if (k) return num(k);
+        }
+        return null;
+      };
+      const tempByName = (nomi) => trova(nomi, 'temperature');
+
+      const v = variables;
+      const sw = st[v.interruttore];
+      const swOn = sw ? sw.state === 'on' : false;
+      const wRaw = Math.max(watt(v.potenza) || 0, 0);
+      const on = swOn && wRaw > v.soglia_w;
+      const w = swOn ? wRaw : 0;
+      const mode = on ? 'on' : (swOn ? 'idle' : 'off');
+
+      return mode === 'on' ? '1.5px solid #22d3ee' : (mode === 'idle' ? '1.5px solid #fbbf2499' : '1.5px solid #4b5563');
+      ]]]
+  - box-shadow: |-
+      [[[
+      const st = hass.states;
+      const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+      const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+      const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+      const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+      const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const trova = (nomi, dc) => {
+        const lista = Array.isArray(nomi) ? nomi : [nomi];
+        for (const nome of lista) {
+          if (!nome) continue;
+          if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+          const n = norm(nome);
+          const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+            && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+          if (k) return num(k);
+        }
+        return null;
+      };
+      const tempByName = (nomi) => trova(nomi, 'temperature');
+
+      const v = variables;
+      const sw = st[v.interruttore];
+      const swOn = sw ? sw.state === 'on' : false;
+      const wRaw = Math.max(watt(v.potenza) || 0, 0);
+      const on = swOn && wRaw > v.soglia_w;
+      const w = swOn ? wRaw : 0;
+      const mode = on ? 'on' : (swOn ? 'idle' : 'off');
+
+      return mode === 'on' ? '0 0 24px rgba(34,211,238,0.18)' : 'none';
+      ]]]
+  custom_fields:
+    corpo:
+    - text-align: left
+extra_styles: |
+  @keyframes swirl { 0% { transform: scaleX(1); } 25% { transform: scaleX(.35) translateX(6%); } 50% { transform: scaleX(-1); } 75% { transform: scaleX(-.35) translateX(-6%); } 100% { transform: scaleX(1); } }
+  @keyframes orbitA { 0% { transform: translateX(-38px) scale(.8); opacity: .3; } 50% { transform: translateX(38px) scale(1.2); opacity: 1; } 100% { transform: translateX(-38px) scale(.8); opacity: .3; } }
+  .mote { position: absolute; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #e5e7eb; box-shadow: 0 0 4px #fff; animation: orbitA 1s ease-in-out infinite; }
+  @keyframes hose { to { stroke-dashoffset: -24; } }
+  @keyframes suck { 0% { offset-distance: 0%; opacity: 0; } 15% { opacity: 1; } 100% { offset-distance: 100%; opacity: .2; } }
+  .scena { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 190px; margin-top: 12px; }
+  .tubo { position: relative; width: 130px; height: 120px; margin-bottom: 40px; }
+  .tubo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .dust { position: absolute; left: 0; top: 0; width: 5px; height: 5px; border-radius: 50%; background: #e5e7eb; box-shadow: 0 0 4px #fff; offset-path: path('M0 110 C 40 110, 30 30, 128 40'); animation: suck 1s linear infinite; }
+  .bidone { position: relative; width: 130px; display: flex; flex-direction: column; align-items: center; }
+  .testa { position: relative; width: 120px; height: 38px; border-radius: 18px 18px 8px 8px; background: linear-gradient(180deg,#3a4049,#1d2126); border: 1.5px solid; display: flex; align-items: center; justify-content: center; gap: 6px; z-index: 2; }
+  .maniglia { position: absolute; top: -14px; left: 30px; right: 30px; height: 16px; border: 4px solid #2a2f36; border-bottom: none; border-radius: 10px 10px 0 0; }
+  .led { width: 8px; height: 8px; border-radius: 50%; }
+  .txt { font-size: 11px; font-weight: 800; color: #e5e7eb; }
+  .fusto { position: relative; width: 108px; height: 116px; margin-top: -2px; border-radius: 0 0 14px 14px; background: linear-gradient(90deg,#6b7280 0%,#d1d5db 30%,#f3f4f6 45%,#9ca3af 70%,#4b5563 100%); padding: 10px 12px; box-sizing: border-box; }
+  .fusto::before, .fusto::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; background: rgba(0,0,0,.25); }
+  .fusto::before { top: 30%; } .fusto::after { top: 62%; }
+  .finestra { position: relative; width: 100%; height: 100%; border-radius: 10px; background: radial-gradient(circle at 50% 30%, #0e2a31, #0b1114 80%); border: 1px solid rgba(0,0,0,.35); overflow: hidden; z-index: 1; }
+  .vortice { position: absolute; left: 50%; top: 6px; width: 0; height: 100%; }
+  .vortice s { position: absolute; left: 0; border-radius: 50%; border: 2px solid rgba(165,243,252,.8); border-top-color: rgba(165,243,252,.25); }
+  .polvere { position: absolute; left: 0; right: 0; bottom: 0; }
+  .ruote { display: flex; justify-content: space-between; width: 96px; margin-top: 2px; }
+  .ruote i { width: 12px; height: 12px; border-radius: 50%; background: #111418; border: 2px solid #374151; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .tl { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 7px 9px; }
+  .tl-h { display: flex; align-items: center; gap: 4px; font-size: 10px; color: #9ca3af; font-weight: 600; }
+  .tl-v { font-size: 15px; font-weight: 800; color: #f3f4f6; margin-top: 2px; white-space: nowrap; }
+  .tl-s { font-size: 10px; color: #6b7280; min-height: 12px; }

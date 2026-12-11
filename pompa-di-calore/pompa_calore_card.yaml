@@ -1,0 +1,92 @@
+# =====================================================================
+#  POMPA DI CALORE - riscaldamento a pavimento  (package)
+#  File: /config/packages/pompa_calore_card.yaml
+#
+#  Crea gli aiutanti e i sensori usati dalla card:
+#   - input_number.obiettivo_riscaldamento   temperatura obiettivo (riferimento)
+#   - input_number.pdc_soglia_funzionamento  sopra questi W "sta scaldando"
+#   - sensor.pompa_di_calore_potenza_w       potenza sempre in W (anche se il
+#                                            sensore originale e' in kW o legge 0)
+#   - binary_sensor.pompa_di_calore_in_funzione
+#   - sensor.pompa_di_calore_energia         kWh totali (calcolati dalla potenza)
+#   - sensor.pdc_energia_oggi / pdc_energia_mese
+#   - sensor.pompa_di_calore_ore_oggi        ore di funzionamento di oggi
+#
+#  PASSO UNICO: sostituisci sensor.pompa_di_calore_potenza e
+#  sensor.pompa_di_calore_corrente (tutte le volte che compaiono) con i
+#  sensori di potenza (W o kW) e corrente (A) della TUA pompa di calore.
+#  Se non hai il sensore di corrente lascialo cosi'.
+#  NON comanda la pompa di calore.
+# =====================================================================
+
+input_number:
+  obiettivo_riscaldamento:
+    name: Obiettivo riscaldamento
+    icon: mdi:thermometer-chevron-up
+    min: 15
+    max: 25
+    step: 0.5
+    unit_of_measurement: "°C"
+    mode: box
+  pdc_soglia_funzionamento:
+    name: Pompa di calore soglia funzionamento
+    icon: mdi:flash-triangle
+    min: 50
+    max: 1000
+    step: 10
+    unit_of_measurement: W
+    mode: box
+
+template:
+  - sensor:
+      - name: Pompa di calore potenza W
+        unique_id: pdc_potenza_w
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        icon: mdi:heat-pump
+        state: >
+          {% set s = 'sensor.pompa_di_calore_potenza' %}
+          {% set p = states(s) | float(0) * (1000 if state_attr(s, 'unit_of_measurement') == 'kW' else 1) %}
+          {% if p <= 0 %}
+            {% set p = states('sensor.pompa_di_calore_corrente') | float(0) * 230 %}
+          {% endif %}
+          {{ [p, 0] | max | round(0) }}
+        availability: >
+          {{ has_value('sensor.pompa_di_calore_potenza') or has_value('sensor.pompa_di_calore_corrente') }}
+  - binary_sensor:
+      - name: Pompa di calore in funzione
+        unique_id: pdc_in_funzione
+        device_class: running
+        icon: mdi:heat-pump
+        state: >
+          {{ states('sensor.pompa_di_calore_potenza_w') | float(0)
+             > states('input_number.pdc_soglia_funzionamento') | float(100) }}
+        delay_off: "00:02:00"
+
+sensor:
+  - platform: integration
+    source: sensor.pompa_di_calore_potenza_w
+    name: Pompa di calore energia
+    unique_id: pdc_energia_totale
+    unit_prefix: k
+    round: 2
+    method: left
+    max_sub_interval:
+      minutes: 5
+  - platform: history_stats
+    name: Pompa di calore ore oggi
+    unique_id: pdc_ore_oggi
+    entity_id: binary_sensor.pompa_di_calore_in_funzione
+    state: "on"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+
+utility_meter:
+  pdc_energia_oggi:
+    source: sensor.pompa_di_calore_energia
+    cycle: daily
+  pdc_energia_mese:
+    source: sensor.pompa_di_calore_energia
+    cycle: monthly

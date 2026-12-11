@@ -1,0 +1,187 @@
+# =====================================================================
+#  PIANO COTTURA A GAS
+#  Fuochi a gas con fiamme blu animate, guidati dal sensore di potenza
+#  Autore: Ladysman183 (YouTube / TikTok) - gratis per la community
+#
+#  INSTALLAZIONE PASSO PASSO
+#  1. HACS -> Frontend -> installa "button-card" -> ricarica la pagina (Cmd/Ctrl+Shift+R)
+#  2. Nessun package: questa card non ne ha bisogno
+#  3. Dashboard -> matita (Modifica) -> + Aggiungi card -> scegli "Manuale"
+#  4. Cancella tutto quello che c'e' e incolla QUESTO file intero -> Salva
+#  5. Cambia SOLO le righe sotto "variables:" con le tue entita'
+#     (le trovi in Impostazioni -> Dispositivi e servizi -> Entita')
+#  6. Se compare "--" un sensore non viene trovato: controlla il nome in variables
+# =====================================================================
+type: custom:button-card
+variables:
+  # 1) sensore di POTENZA del piano cottura (W o kW). Se non ce l'hai: presa smart o pinza amperometrica
+  potenza: sensor.piano_cottura_potenza
+  # 2) prezzo della corrente EUR/kWh (input_number). Se non esiste usa 0,25
+  tariffa: input_number.tariffa_energia
+  # 3) circa quanti W per ogni fuoco: 900 = 1 fuoco ogni 900 W (max 4)
+  potenza_zona: 900
+  # 4) sotto questi W il piano risulta spento
+  soglia_w: 30
+show_icon: false
+show_name: false
+show_state: false
+tap_action:
+  action: none
+custom_fields:
+  corpo: |-
+    [[[
+    const st = hass.states;
+    const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+    const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+    const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+    const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+    const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const trova = (nomi, dc) => {
+      const lista = Array.isArray(nomi) ? nomi : [nomi];
+      for (const nome of lista) {
+        if (!nome) continue;
+        if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+        const n = norm(nome);
+        const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+          && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+        if (k) return num(k);
+      }
+      return null;
+    };
+    const tempByName = (nomi) => trova(nomi, 'temperature');
+
+    const v = variables;
+    const w = Math.max(watt(v.potenza) || 0, 0);
+    const trovato = !!st[v.potenza];
+    const on = w > v.soglia_w;
+    const zone = on ? Math.min(4, Math.max(1, Math.ceil(w / v.potenza_zona))) : 0;
+    const perZona = zone ? w / zone : 0;
+    const livello = zone ? Math.max(1, Math.min(9, Math.round(perZona / 2300 * 9))) : 0;
+    const tariffa = num(v.tariffa) || 0.25;
+    const costo = (w / 1000 * tariffa).toFixed(2).replace('.', ',');
+    const ordine = [0, 3, 1, 2];
+
+    const fuochi = () => {
+      const misure = [46, 38, 38, 54];
+      let html = '';
+      for (let i = 0; i < 4; i++) {
+        const acceso = ordine.indexOf(i) < zone;
+        const d = misure[i];
+        const fiamme = acceso ? Array.from({length: 10}, (_, k) => {
+          const ang = k * 36;
+          const alt = 8 + livello * 1.3;
+          return `<i class="fl" style="transform:rotate(${ang}deg) translateY(-${d / 2 - 2}px);height:${alt}px;animation-delay:${(k * 0.07).toFixed(2)}s"></i>`;
+        }).join('') : '';
+        html += `<div class="cell"><div class="burner ${acceso ? 'on' : ''}" style="width:${d}px;height:${d}px">${fiamme}<div class="cap"></div></div></div>`;
+      }
+      return html;
+    };
+
+    const acc = on ? '#60a5fa' : '#6b7280';
+    return `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div>
+        <div style="font-size:11px;letter-spacing:1.5px;color:#9ca3af;font-weight:700">PIANO COTTURA · GAS</div>
+        <div style="font-size:36px;font-weight:800;color:#f3f4f6;line-height:1.1">${trovato ? fmtW(w) : '--'}</div>
+        <div style="font-size:12px;color:#d1d5db;display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:50%;background:${acc};box-shadow:0 0 8px ${acc}"></span>${!trovato ? 'Sensore non trovato: controlla variables' : (on ? zone + (zone > 1 ? ' fuochi accesi' : ' fuoco acceso') : 'Spento')}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:11px;color:#9ca3af">Costo ora</div>
+        <div style="font-size:24px;font-weight:800;color:${acc}">${costo} €/h</div>
+        <div style="font-size:11px;color:#9ca3af">Livello ${on ? livello : 0}/9</div>
+      </div>
+    </div>
+    <div class="hob">${fuochi()}</div>`;
+    ]]]
+styles:
+  grid:
+  - grid-template-areas: '"corpo"'
+  - grid-template-columns: 1fr
+  card:
+  - padding: 16px
+  - border-radius: 20px
+  - background: linear-gradient(160deg,#1b1e23 0%,#121418 100%)
+  - border: |-
+      [[[
+      const st = hass.states;
+      const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+      const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+      const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+      const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+      const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const trova = (nomi, dc) => {
+        const lista = Array.isArray(nomi) ? nomi : [nomi];
+        for (const nome of lista) {
+          if (!nome) continue;
+          if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+          const n = norm(nome);
+          const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+            && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+          if (k) return num(k);
+        }
+        return null;
+      };
+      const tempByName = (nomi) => trova(nomi, 'temperature');
+
+      const v = variables;
+      const w = Math.max(watt(v.potenza) || 0, 0);
+      const trovato = !!st[v.potenza];
+      const on = w > v.soglia_w;
+      const zone = on ? Math.min(4, Math.max(1, Math.ceil(w / v.potenza_zona))) : 0;
+      const perZona = zone ? w / zone : 0;
+      const livello = zone ? Math.max(1, Math.min(9, Math.round(perZona / 2300 * 9))) : 0;
+      const tariffa = num(v.tariffa) || 0.25;
+      const costo = (w / 1000 * tariffa).toFixed(2).replace('.', ',');
+      const ordine = [0, 3, 1, 2];
+      return on ? '1.5px solid rgba(96,165,250,0.75)' : '1.5px solid rgba(75,85,99,0.6)';
+      ]]]
+  - box-shadow: |-
+      [[[
+      const st = hass.states;
+      const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+      const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+      const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+      const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+      const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const trova = (nomi, dc) => {
+        const lista = Array.isArray(nomi) ? nomi : [nomi];
+        for (const nome of lista) {
+          if (!nome) continue;
+          if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+          const n = norm(nome);
+          const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+            && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+          if (k) return num(k);
+        }
+        return null;
+      };
+      const tempByName = (nomi) => trova(nomi, 'temperature');
+
+      const v = variables;
+      const w = Math.max(watt(v.potenza) || 0, 0);
+      const trovato = !!st[v.potenza];
+      const on = w > v.soglia_w;
+      const zone = on ? Math.min(4, Math.max(1, Math.ceil(w / v.potenza_zona))) : 0;
+      const perZona = zone ? w / zone : 0;
+      const livello = zone ? Math.max(1, Math.min(9, Math.round(perZona / 2300 * 9))) : 0;
+      const tariffa = num(v.tariffa) || 0.25;
+      const costo = (w / 1000 * tariffa).toFixed(2).replace('.', ',');
+      const ordine = [0, 3, 1, 2];
+      return on ? '0 0 26px rgba(96,165,250,0.18)' : 'none';
+      ]]]
+  custom_fields:
+    corpo:
+    - text-align: left
+extra_styles: |
+  @keyframes flick { 0%,100% { transform-origin: bottom; filter: brightness(1); } 50% { filter: brightness(1.35); } }
+  @keyframes lick { 0%,100% { scale: 1 1; } 30% { scale: .85 1.25; } 60% { scale: 1.1 .9; } }
+  @keyframes heatglow { 0%,100% { box-shadow: 0 0 14px 2px rgba(96,165,250,.35); } 50% { box-shadow: 0 0 26px 6px rgba(96,165,250,.6); } }
+  .hob { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; border-radius: 16px; background: linear-gradient(160deg,#2b2f35,#16191d); border: 1px solid rgba(255,255,255,0.07); position: relative; }
+  .hob::before, .hob::after { content: ''; position: absolute; background: rgba(0,0,0,.55); border-radius: 3px; }
+  .hob::before { left: 50%; top: 10px; bottom: 10px; width: 5px; margin-left: -2.5px; }
+  .hob::after { top: 50%; left: 10px; right: 10px; height: 5px; margin-top: -2.5px; }
+  .cell { height: 82px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
+  .burner { position: relative; border-radius: 50%; background: radial-gradient(circle,#1a1a1a 45%,#3a3a3a 47%,#222 70%); display: flex; align-items: center; justify-content: center; }
+  .burner.on { animation: heatglow 2s ease-in-out infinite; }
+  .cap { width: 46%; height: 46%; border-radius: 50%; background: radial-gradient(circle at 35% 30%,#555,#111); position: relative; z-index: 2; }
+  .fl { position: absolute; left: 50%; bottom: 50%; width: 6px; margin-left: -3px; border-radius: 50% 50% 45% 45%; background: linear-gradient(to top,#1d4ed8 0%,#60a5fa 45%,#bfdbfe 75%,rgba(251,146,60,.9) 100%); transform-origin: bottom center; animation: lick .5s ease-in-out infinite, flick .9s ease-in-out infinite; opacity: .95; }

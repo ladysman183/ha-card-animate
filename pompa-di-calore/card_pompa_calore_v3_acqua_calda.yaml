@@ -1,0 +1,402 @@
+# =====================================================================
+#  POMPA DI CALORE - PAVIMENTO + ACQUA CALDA  (V3)
+#  Versione 3 ACQUA CALDA: pavimento + bollitore acqua calda sanitaria con valvola a 3 vie
+#  Autore: Ladysman183 (YouTube / TikTok) - gratis per la community
+#
+#  INSTALLAZIONE PASSO PASSO
+#  1. HACS -> Frontend -> installa "button-card" -> ricarica la pagina (Cmd/Ctrl+Shift+R)
+#  2. Package: copia pompa_calore_card.yaml in /config/packages/
+#     (serve in configuration.yaml:  homeassistant: packages: !include_dir_named packages)
+#     -> Strumenti per sviluppatori -> YAML -> Verifica configurazione -> RIAVVIA
+#  3. Dashboard -> matita (Modifica) -> + Aggiungi card -> scegli "Manuale"
+#  4. Cancella tutto quello che c'e' e incolla QUESTO file intero -> Salva
+#  5. Cambia SOLO le righe sotto "variables:" con le tue entita'
+#     (le trovi in Impostazioni -> Dispositivi e servizi -> Entita')
+#  6. Se compare "--" un sensore non viene trovato: controlla il nome in variables
+# =====================================================================
+type: custom:button-card
+variables:
+  # 1) interruttore/presa/switch che accende la pompa di calore (Spegni/Accendi)
+  interruttore: switch.pompa_di_calore
+  # 2) sensore di POTENZA della pompa di calore (W oppure kW: si converte da solo)
+  potenza: sensor.pompa_di_calore_potenza
+  # 3) facoltativo: sensore in AMPERE, usato solo se la potenza legge 0 (A x 230 V)
+  corrente: sensor.pompa_di_calore_corrente
+  # 4) temperatura obiettivo: la crea il package, non toccare
+  obiettivo: input_number.obiettivo_riscaldamento
+  # 5) temperatura di CASA: entity_id (sensor.xxx) oppure parole del nome, tra [ ] si provano in ordine
+  temp_interna:
+  - Soggiorno
+  - Salotto
+  # 6) temperatura ESTERNA: come sopra
+  temp_esterna:
+  - Esterno
+  - Outdoor
+  # 7) umidita di casa: entity_id oppure parole del nome del sensore umidita
+  umidita_interna:
+  - Soggiorno
+  - Salotto
+  # 8) sopra questi W la card scrive "Sta scaldando" (aiutante creato dal package)
+  soglia: input_number.pdc_soglia_funzionamento
+  # 9) kWh di oggi / del mese / ore di funzionamento: li crea il package
+  energia_oggi: sensor.pdc_energia_oggi
+  energia_mese: sensor.pdc_energia_mese
+  ore_oggi: sensor.pompa_di_calore_ore_oggi
+  # 10) prezzo della corrente in EUR/kWh (input_number). Se non esiste usa 0,25
+  tariffa: input_number.tariffa_energia
+  # 11) FACOLTATIVI fotovoltaico: produzione FV, consumo casa, % batteria. Se non li hai lasciali cosi
+  fv: sensor.fotovoltaico_potenza
+  consumo_casa: sensor.casa_consumo
+  batteria: sensor.batteria_carica
+  # W sopra i quali la card scrive "Sta scaldando" (nella V2 serve solo se manca l aiutante soglia)
+  soglia_w: 100
+  # 12) ACQUA CALDA: entita water_heater. (legge current_temperature) oppure un sensore/sonda del bollitore
+  acs_temperatura: water_heater.bollitore
+  # 13) obiettivo acqua calda: lo stesso water_heater. (legge temperature) oppure un sensore/input_number
+  acs_obiettivo: water_heater.bollitore
+  # 14) facoltativo: binary_sensor che dice QUANDO la pompa fa l acqua calda (valvola 3 vie). Se non esiste usa le zone sotto
+  acs_in_carica: binary_sensor.acqua_calda_in_carica
+  # 15) termostati climate. delle zone: se la pompa lavora e NESSUNA zona chiede calore, allora sta facendo l acqua calda
+  zone:
+  - climate.zona_1
+show_icon: false
+show_name: false
+show_state: false
+tap_action:
+  action: none
+custom_fields:
+  corpo: |-
+    [[[
+    const st = hass.states;
+    const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+    const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+    const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+    const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+    const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const trova = (nomi, dc) => {
+      const lista = Array.isArray(nomi) ? nomi : [nomi];
+      for (const nome of lista) {
+        if (!nome) continue;
+        if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+        const n = norm(nome);
+        const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+          && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+        if (k) return num(k);
+      }
+      return null;
+    };
+    const tempByName = (nomi) => trova(nomi, 'temperature');
+
+    const v = variables;
+    const sw = st[v.interruttore];
+    const isOn = sw ? sw.state === 'on' : true;
+    let w = watt(v.potenza);
+    if ((w === null || w <= 0) && num(v.corrente) !== null) w = num(v.corrente) * 230;
+    w = w || 0;
+    const soglia = num(v.soglia) !== null ? num(v.soglia) : v.soglia_w;
+    const heating = isOn && w > soglia;
+    const mode = !isOn ? 'off' : (heating ? 'heat' : 'eco');
+    const attrNum = (id, a) => { const s = st[id]; if (!s) return null; const x = parseFloat(s.attributes[a]); return isNaN(x) ? null : x; };
+    const isWH = (id) => String(id || '').startsWith('water_heater.');
+    const at = isWH(v.acs_temperatura) ? attrNum(v.acs_temperatura, 'current_temperature') : num(v.acs_temperatura);
+    const ao = isWH(v.acs_obiettivo) ? attrNum(v.acs_obiettivo, 'temperature') : num(v.acs_obiettivo);
+    const acsEnt = st[v.acs_in_carica];
+    const zone = (Array.isArray(v.zone) ? v.zone : (v.zone ? [v.zone] : [])).map(z => st[z]).filter(z => z && z.attributes.hvac_action !== undefined);
+    const zoneScaldano = zone.some(z => z.attributes.hvac_action === 'heating');
+    const acsCarica = acsEnt ? (['on', 'heating', 'true', 'dhw', 'acs'].includes(String(acsEnt.state).toLowerCase()) || (parseFloat(acsEnt.state) > 0))
+      : (zone.length > 0 && heating && !zoneScaldano);
+    const acsMode = mode === 'heat' && acsCarica;
+    const fm = acsMode ? 'eco' : mode;
+
+    const ti = tempByName(v.temp_interna);
+    const te = tempByName(v.temp_esterna);
+    const tg = num(v.obiettivo);
+    const tgt = tg === null ? 21 : tg;
+    const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+    /* quanto e' "carico" il pavimento: sale piano piano man mano che la stanza si avvicina all'obiettivo */
+    const heat = ti === null ? (heating ? 0.6 : 0.15) : clamp((ti - (tgt - 4)) / 4, 0.08, 1);
+    const acc = mode === 'heat' ? '#fb923c' : (mode === 'eco' ? '#60a5fa' : '#6b7280');
+    const raggiunto = ti !== null && ti >= tgt - 0.2;
+    const label = acsMode ? 'Sta scaldando l\'acqua calda' : mode === 'heat' ? 'Sta scaldando il pavimento' : (mode === 'eco' ? (raggiunto ? 'In pausa · obiettivo raggiunto' : 'In attesa · sotto obiettivo, non scalda') : 'Spenta');
+    const pipe = fm === 'off' ? '#4b5563' : (fm === 'heat' ? `hsl(${Math.round(42 - 32 * heat)}, 95%, ${Math.round(50 + 10 * heat)}%)` : 'hsl(210, 85%, 62%)');
+    const flow = fm === 'heat' ? `flow ${(2.6 - 1.4 * heat).toFixed(2)}s linear infinite` : (fm === 'eco' ? 'flow 7s linear infinite' : 'none');
+    const glowH = fm === 'off' ? 0 : Math.round((fm === 'heat' ? 0.25 + heat * 0.75 : heat * 0.4) * 100);
+    let waves = '';
+    if (fm !== 'off') {
+      const n = fm === 'heat' ? 3 + Math.round(heat * 4) : 2;
+      for (let i = 0; i < n; i++) {
+        const left = 8 + i * (84 / Math.max(n - 1, 1));
+        const d = (i * 0.45).toFixed(2);
+        waves += `<svg class="wave" viewBox="0 0 12 40" style="left:${left}%;animation-delay:${d}s;opacity:${(fm === 'heat' ? 0.35 + heat * 0.6 : 0.25).toFixed(2)}"><path d="M6 40 C0 33 12 27 6 20 C0 13 12 7 6 0" fill="none" stroke="${pipe}" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+      }
+    }
+
+    const byNameDc = (nomi, dc) => trova(nomi, dc);
+    const hum = byNameDc(v.umidita_interna, 'humidity');
+    const tar = num(v.tariffa) || 0.25;
+    const eO = num(v.energia_oggi), eM = num(v.energia_mese), ore = num(v.ore_oggi);
+    const pv = watt(v.fv), casa = watt(v.consumo_casa), soc = num(v.batteria);
+    const sole = (pv === null || casa === null || casa <= 0) ? null : Math.round(Math.min(pv / casa, 1) * 100);
+    const eur = (x) => x === null ? '--' : (x * tar).toFixed(2).replace('.', ',') + ' €';
+    const kwh = (x) => x === null ? '--' : x.toFixed(1).replace('.', ',') + ' kWh';
+    const hhmm = (h) => h === null ? '--' : Math.floor(h) + 'h ' + String(Math.round((h % 1) * 60)).padStart(2, '0') + 'm';
+    const dT = (ti === null || te === null) ? null : ti - te;
+    const tile = (ic, lab, val, sub, col) => `<div class="tl"><div class="tl-h"><ha-icon icon="${ic}" style="--mdc-icon-size:14px;color:${col}"></ha-icon>${lab}</div><div class="tl-v">${val}</div><div class="tl-s">${sub}</div></div>`;
+    const tiles = `<div class="tiles">
+      ${tile('mdi:lightning-bolt-circle', 'Oggi', kwh(eO), eur(eO), '#fb923c')}
+      ${tile('mdi:calendar-month', 'Mese', kwh(eM), eur(eM), '#f59e0b')}
+      ${tile('mdi:timer-sand', 'In funzione', hhmm(ore), 'oggi', '#fbbf24')}
+      ${tile('mdi:solar-power-variant', 'Dal sole', sole === null ? '--' : sole + '%', soc === null ? 'adesso' : 'batteria ' + Math.round(soc) + '%', '#facc15')}
+      ${tile('mdi:water-percent', 'Umidità', hum === null ? '--' : Math.round(hum) + '%', hum === null ? '' : (hum < 35 ? 'secca' : (hum > 60 ? 'alta' : 'ok')), '#60a5fa')}
+      ${tile('mdi:water-boiler', 'Acqua calda', at === null ? '--' : Math.round(at) + '°', acsMode ? 'in carica' : (ao === null ? 'bollitore' : 'obiettivo ' + Math.round(ao) + '°'), at === null ? '#64748b' : (at < 35 ? '#38bdf8' : (at < 48 ? '#fb923c' : '#ef4444')))}
+    </div>`;
+    const lvl = at === null ? 0.5 : clamp((at - 20) / 40, 0.08, 1);
+    const acsCol = at === null ? '#64748b' : (at < 35 ? '#38bdf8' : (at < 48 ? '#fb923c' : '#ef4444'));
+    const barMin = 15, barMax = 25;
+    const pos = (x) => clamp((x - barMin) / (barMax - barMin) * 100, 0, 100);
+    const fill = ti === null ? 0 : pos(ti);
+    const mark = pos(tgt);
+    const fan = mode === 'heat' ? 'spin .8s linear infinite' : (mode === 'eco' ? 'spin 6s linear infinite' : 'none');
+    const bolt = mode === 'heat' ? 'zap 1.6s ease-in-out infinite' : 'none';
+    return `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div>
+        <div style="font-size:11px;letter-spacing:1.5px;color:#9ca3af;font-weight:700">PAVIMENTO + ACQUA CALDA</div>
+        <div style="font-size:42px;font-weight:800;color:#f3f4f6;line-height:1.05">${f1(ti)}°</div>
+        <div style="font-size:12px;color:#d1d5db;display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:50%;background:${acc};box-shadow:0 0 8px ${acc}"></span>${label}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:11px;color:#9ca3af">Obiettivo</div>
+        <div style="font-size:26px;font-weight:800;color:${acc}">${f1(tgt)}°</div>
+        <div style="font-size:11px;color:#9ca3af">Fuori ${f1(te)}°</div>
+        <div style="font-size:11px;color:${acc};font-weight:700;margin-top:2px">${fmtW(w)}</div>
+      </div>
+    </div>
+    <div class="scena">
+      <div class="pdc">
+        <div class="pdc-top"><ha-icon icon="mdi:lightning-bolt" style="--mdc-icon-size:18px;color:${mode === 'off' ? '#6b7280' : '#facc15'};animation:${bolt}"></ha-icon><span>${mode === 'heat' ? 'ON' : (mode === 'eco' ? (raggiunto ? 'ECO' : 'STBY') : 'OFF')}</span></div>
+        <div class="fan" style="border-color:${acc}66;box-shadow:0 0 ${mode === 'heat' ? 16 : 0}px ${acc}55"><div class="blades" style="animation:${fan}"><i></i><i></i><i></i></div><b class="hub"></b></div>
+        <div class="grill"><i></i><i></i><i></i></div>
+      </div>
+      <div class="tubo" style="background:${mode === 'heat' ? (acsMode ? acsCol : pipe) : pipe}"></div>
+      <div class="acs">
+        <div class="acs-tag" style="background:${acsMode ? acsCol : 'rgba(0,0,0,.45)'};color:${acsMode ? '#111' : '#9ca3af'}">ACQUA</div>
+        <div class="boiler" style="box-shadow:${acsMode ? '0 0 16px ' + acsCol : 'none'}"><div class="liq ${acsMode ? 'on' : ''}" style="height:${Math.round(lvl * 100)}%;background:linear-gradient(0deg, ${acsCol}, color-mix(in srgb, ${acsCol} 35%, transparent))"></div><span>${at === null ? '--' : Math.round(at) + '°'}</span></div>
+      </div>
+      <div class="tubo" style="background:${pipe}"></div>
+      <div class="stanza">
+        <div class="valvola" style="color:${mode === 'heat' ? (acsMode ? acsCol : pipe) : '#6b7280'}">${mode === 'heat' ? (acsMode ? '⇠ acqua calda' : 'pavimento ⇢') : ''}</div>
+        <div class="aria" style="height:${glowH}%;background:linear-gradient(to top, color-mix(in srgb, ${pipe} ${mode === 'heat' ? 40 : 20}%, transparent), transparent)"></div>
+        ${waves}
+        <svg class="massetto" viewBox="0 0 300 24" preserveAspectRatio="none">
+          <rect x="0" y="0" width="300" height="24" fill="#1f2937"/>
+          <rect x="0" y="0" width="300" height="4" rx="2" fill="${mode === 'off' ? '#374151' : pipe}" opacity="${mode === 'off' ? 1 : (0.35 + heat * 0.55).toFixed(2)}"/>
+          <path d="M6 9 H294 V15 H6 V21 H294" fill="none" stroke="${pipe}" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="10 7" style="animation:${flow}"/>
+        </svg>
+      </div>
+    </div>
+    <div style="margin-top:10px">
+      <div style="position:relative;height:6px;border-radius:6px;background:rgba(255,255,255,0.08)">
+        <div style="position:absolute;left:0;top:0;bottom:0;width:${fill}%;border-radius:6px;background:linear-gradient(90deg,#60a5fa,${acc})"></div>
+        <div style="position:absolute;left:calc(${mark}% - 2px);top:-5px;width:4px;height:16px;border-radius:2px;background:#f9fafb;box-shadow:0 0 6px #fff"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:#6b7280;margin-top:4px"><span>${barMin}°</span><span>${barMax}°</span></div>
+    </div>
+    ${tiles}`;
+    ]]]
+  comandi:
+    card:
+      type: grid
+      columns: 3
+      square: false
+      cards:
+      - type: custom:button-card
+        name: −0,5°
+        show_icon: false
+        tap_action:
+          action: perform-action
+          perform_action: input_number.decrement
+          target:
+            entity_id: input_number.obiettivo_riscaldamento
+        styles:
+          card:
+          - height: 38px
+          - border-radius: 12px
+          - background: rgba(255,255,255,0.05)
+          - border: 1px solid rgba(255,255,255,0.08)
+          - box-shadow: none
+          - padding: 0 8px
+          name:
+          - font-size: 13px
+          - font-weight: '600'
+          - color: '#e5e7eb'
+          grid:
+          - grid-template-areas: '"n"'
+          - grid-template-columns: 1fr
+      - type: custom:button-card
+        name: +0,5°
+        show_icon: false
+        tap_action:
+          action: perform-action
+          perform_action: input_number.increment
+          target:
+            entity_id: input_number.obiettivo_riscaldamento
+        styles:
+          card:
+          - height: 38px
+          - border-radius: 12px
+          - background: rgba(255,255,255,0.05)
+          - border: 1px solid rgba(255,255,255,0.08)
+          - box-shadow: none
+          - padding: 0 8px
+          name:
+          - font-size: 13px
+          - font-weight: '600'
+          - color: '#e5e7eb'
+          grid:
+          - grid-template-areas: '"n"'
+          - grid-template-columns: 1fr
+      - type: custom:button-card
+        name: |-
+          [[[
+          return states['switch.pompa_di_calore'] && states['switch.pompa_di_calore'].state === 'on' ? 'Spegni' : 'Accendi';
+          ]]]
+        show_icon: false
+        tap_action:
+          action: perform-action
+          perform_action: switch.toggle
+          target:
+            entity_id: switch.pompa_di_calore
+          confirmation:
+            text: Vuoi davvero accendere/spegnere la pompa di calore?
+        styles:
+          card:
+          - height: 38px
+          - border-radius: 12px
+          - background: rgba(255,255,255,0.05)
+          - border: 1px solid rgba(255,255,255,0.08)
+          - box-shadow: none
+          - padding: 0 8px
+          name:
+          - font-size: 13px
+          - font-weight: '600'
+          - color: '#e5e7eb'
+          grid:
+          - grid-template-areas: '"n"'
+          - grid-template-columns: 1fr
+styles:
+  grid:
+  - grid-template-areas: '"corpo" "comandi"'
+  - grid-template-columns: 1fr
+  - row-gap: 12px
+  card:
+  - padding: 16px
+  - border-radius: 20px
+  - background: linear-gradient(160deg,#1c1f24 0%,#14161a 100%)
+  - border: |-
+      [[[
+      const st = hass.states;
+      const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+      const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+      const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+      const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+      const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const trova = (nomi, dc) => {
+        const lista = Array.isArray(nomi) ? nomi : [nomi];
+        for (const nome of lista) {
+          if (!nome) continue;
+          if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+          const n = norm(nome);
+          const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+            && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+          if (k) return num(k);
+        }
+        return null;
+      };
+      const tempByName = (nomi) => trova(nomi, 'temperature');
+
+      const v = variables;
+      const sw = st[v.interruttore];
+      const isOn = sw ? sw.state === 'on' : true;
+      let w = watt(v.potenza);
+      if ((w === null || w <= 0) && num(v.corrente) !== null) w = num(v.corrente) * 230;
+      w = w || 0;
+      const soglia = num(v.soglia) !== null ? num(v.soglia) : v.soglia_w;
+      const heating = isOn && w > soglia;
+      const mode = !isOn ? 'off' : (heating ? 'heat' : 'eco');
+
+      const acc = mode === 'heat' ? '#fb923c' : (mode === 'eco' ? '#60a5fa' : '#4b5563');
+      return `1.5px solid ${acc}`;
+      ]]]
+  - box-shadow: |-
+      [[[
+      const st = hass.states;
+      const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+      const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+      const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+      const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+      const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const trova = (nomi, dc) => {
+        const lista = Array.isArray(nomi) ? nomi : [nomi];
+        for (const nome of lista) {
+          if (!nome) continue;
+          if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+          const n = norm(nome);
+          const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+            && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+          if (k) return num(k);
+        }
+        return null;
+      };
+      const tempByName = (nomi) => trova(nomi, 'temperature');
+
+      const v = variables;
+      const sw = st[v.interruttore];
+      const isOn = sw ? sw.state === 'on' : true;
+      let w = watt(v.potenza);
+      if ((w === null || w <= 0) && num(v.corrente) !== null) w = num(v.corrente) * 230;
+      w = w || 0;
+      const soglia = num(v.soglia) !== null ? num(v.soglia) : v.soglia_w;
+      const heating = isOn && w > soglia;
+      const mode = !isOn ? 'off' : (heating ? 'heat' : 'eco');
+
+      return mode === 'heat' ? '0 0 24px rgba(251,146,60,0.18), inset 0 0 40px rgba(251,146,60,0.05)' : (mode === 'eco' ? '0 0 20px rgba(96,165,250,0.12)' : 'none');
+      ]]]
+  custom_fields:
+    corpo:
+    - text-align: left
+extra_styles: |
+  @keyframes flow { to { stroke-dashoffset: -34; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes zap { 0%,100% { opacity: 1; filter: drop-shadow(0 0 2px #facc15); } 50% { opacity: .55; filter: drop-shadow(0 0 8px #facc15); } }
+  @keyframes rise { 0% { transform: translateY(0) scaleY(.7); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-58px) scaleY(1.1); opacity: 0; } }
+  .scena { position: relative; display: flex; align-items: flex-end; gap: 0; height: 150px; margin-top: 12px; }
+  .pdc { width: 118px; height: 146px; border-radius: 16px; background: linear-gradient(160deg,#30353d,#1b1f24); border: 1px solid rgba(255,255,255,0.10); box-shadow: 0 6px 16px rgba(0,0,0,0.45); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 10px 0 12px; box-sizing: border-box; flex: none; position: relative; z-index: 2; }
+  .pdc-top { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 800; color: #e5e7eb; background: rgba(0,0,0,0.4); padding: 3px 9px; border-radius: 7px; }
+  .fan { width: 82px; height: 82px; border-radius: 50%; border: 3px solid; background: radial-gradient(circle,#15181c 60%,#0d0f12); display: flex; align-items: center; justify-content: center; position: relative; }
+  .hub { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: #d1d5db; box-shadow: 0 0 4px rgba(0,0,0,.6); }
+  .grill { display: flex; flex-direction: column; gap: 3px; width: 70%; }
+  .grill i { height: 2px; border-radius: 2px; background: rgba(255,255,255,0.10); }
+  .blades { width: 68px; height: 68px; position: relative; }
+  .blades i { position: absolute; left: 30px; top: 2px; width: 8px; height: 32px; border-radius: 8px 8px 3px 3px; background: linear-gradient(#cbd5e1,#6b7280); transform-origin: 4px 32px; }
+  .blades i:nth-child(2) { transform: rotate(120deg); }
+  .blades i:nth-child(3) { transform: rotate(240deg); }
+  .tubo { width: 12px; height: 5px; margin-bottom: 12px; border-radius: 2px; flex: none; }
+  .stanza { position: relative; flex: 1; height: 120px; overflow: hidden; border-radius: 0 10px 10px 0; background: linear-gradient(180deg, rgba(255,255,255,0.015), rgba(255,255,255,0.04)); }
+  .aria { position: absolute; left: 0; right: 0; bottom: 24px; max-height: 96px; }
+  .massetto { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 24px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .tl { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 7px 9px; }
+  .tl-h { display: flex; align-items: center; gap: 4px; font-size: 10px; color: #9ca3af; font-weight: 600; }
+  .tl-v { font-size: 15px; font-weight: 800; color: #f3f4f6; margin-top: 2px; white-space: nowrap; }
+  .tl-s { font-size: 10px; color: #6b7280; min-height: 12px; }
+  .wave { position: absolute; bottom: 24px; width: 12px; height: 40px; animation: rise 2.6s ease-out infinite; }
+  @keyframes bubble { 0% { background-position: 0 0; } 100% { background-position: 0 -40px; } }
+  .acs { width: 50px; height: 146px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; margin-left: 4px; }
+  .acs-tag { font-size: 9px; font-weight: 800; letter-spacing: .5px; padding: 2px 6px; border-radius: 6px; }
+  .boiler { position: relative; width: 46px; height: 112px; border-radius: 23px; background: linear-gradient(90deg,#d1d5db,#f3f4f6 40%,#b8bec7); padding: 4px; box-sizing: border-box; }
+  .boiler::before { content: ''; position: absolute; inset: 4px; border-radius: 19px; background: #0f1215; }
+  .liq { position: absolute; left: 4px; right: 4px; bottom: 4px; border-radius: 0 0 19px 19px; max-height: calc(100% - 8px); }
+  .liq.on::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background-image: radial-gradient(circle, rgba(255,255,255,.45) 1.5px, transparent 2px); background-size: 10px 10px; animation: bubble 1.4s linear infinite; }
+  .boiler span { position: absolute; left: 0; right: 0; top: 44%; text-align: center; z-index: 2; font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; }
+  .valvola { position: absolute; top: 4px; right: 6px; font-size: 10px; font-weight: 800; letter-spacing: .3px; z-index: 3; }
