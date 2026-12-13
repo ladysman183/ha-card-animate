@@ -3,6 +3,16 @@
 Card animate per Home Assistant, **gratis**, in italiano, da copiare e incollare.
 Guarda le anteprime, scegli quella che ti piace e apri la sua cartella: dentro trovi il file YAML e la guida passo passo.
 
+> ⭐ **Ti piacciono? Lascia una stella in alto a destra!** Mi aiuta a pubblicarne altre, sempre gratis.
+
+## 🆕 Novità: caldaia vecchia resa smart con 2 sensori
+
+<table>
+<tr>
+<td align="center"><a href="pavimento-acqua-calda"><img src="pavimento-acqua-calda/img/card.gif" width="340"></a><br><b>Pompa di calore → pavimento · Caldaia a gas → acqua calda</b><br>Fiamma, rubinetto che scorre, temperatura dell'acqua, gas stimato in Smc ed €<br><a href="pavimento-acqua-calda">Apri la card →</a></td>
+</tr>
+</table>
+
 ## 🖼️ Galleria
 
 ### Pompa di calore · riscaldamento a pavimento
@@ -46,6 +56,7 @@ Guarda le anteprime, scegli quella che ti piace e apri la sua cartella: dentro t
 
 | Card | Cartella | Package |
 |---|---|---|
+| 🆕 Pompa di calore → pavimento **+ caldaia a gas → acqua calda** | [`pavimento-acqua-calda`](pavimento-acqua-calda) | sì (2: questo + pompa di calore) |
 | Pompa di calore · pavimento **V1 BASE** | [`pompa-di-calore`](pompa-di-calore) | sì |
 | Pompa di calore · pavimento **V2 PRO** | [`pompa-di-calore`](pompa-di-calore) | sì (lo stesso) |
 | Pompa di calore · pavimento **+ acqua calda V3** | [`pompa-di-calore`](pompa-di-calore) | sì (lo stesso) |
@@ -60,7 +71,7 @@ Guarda le anteprime, scegli quella che ti piace e apri la sua cartella: dentro t
 
 1. **HACS** installato → [hacs.xyz](https://hacs.xyz)
 2. **HACS → Frontend → button-card → Scarica**, poi ricarica il browser (Cmd/Ctrl + Shift + R).
-3. Per pompa di calore e aspiratore, attiva i **packages**. In File editor (o Studio Code Server) apri `configuration.yaml` e controlla che ci sia:
+3. Per le card con package, attiva i **packages**. In File editor (o Studio Code Server) apri `configuration.yaml` e controlla che ci sia:
 
 ```yaml
 homeassistant:
@@ -87,4 +98,6 @@ Poi crea la cartella `/config/packages`.
 ## ❤️ Licenza
 
 Gratis per tutti, nello spirito della community di Home Assistant. Se la condividi o la modifichi, cita il canale 🙏
-📺 **YouTube / TikTok: Ladysman183**
+📺 **YouTube / TikTok: Ladysman183** · [Tutti i link](https://linktr.ee/ladysman183)
+
+<sub>Alcuni link ai componenti sono affiliati Amazon: in qualità di Affiliato Amazon ricevo un guadagno dagli acquisti idonei, a te non costa nulla in più.</sub>
