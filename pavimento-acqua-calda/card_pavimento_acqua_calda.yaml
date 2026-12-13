@@ -1,0 +1,329 @@
+# =====================================================================
+#  POMPA DI CALORE -> PAVIMENTO  +  CALDAIA A GAS -> ACQUA CALDA
+#  di Ladysman183 - gratis su github.com/ladysman183/ha-card-animate
+#  Requisiti: HACS -> button-card
+#  Package: pompa-di-calore/pompa_calore_card.yaml + caldaia_acqua_calda.yaml
+#  Cambia SOLO le righe dentro "variables" segnate con i numeri.
+# =====================================================================
+type: custom:button-card
+variables:
+  # ---- POMPA DI CALORE ----
+  # 1) presa/interruttore che accende la pompa di calore (se non ce l hai lascia cosi)
+  pdc_interruttore: switch.pompa_di_calore
+  # 2) sensore di POTENZA della pompa di calore (W o kW, si converte da solo)
+  pdc_potenza: sensor.pompa_di_calore_potenza
+  # 3) facoltativo: sensore in AMPERE, usato se la potenza legge 0
+  pdc_corrente: sensor.pompa_di_calore_corrente
+  # 4-7) creati dal package pompa_calore_card.yaml (cartella pompa-di-calore): non toccare
+  pdc_soglia: input_number.pdc_soglia_funzionamento
+  pdc_kwh_oggi: sensor.pdc_energia_oggi
+  pdc_ore_oggi: sensor.pompa_di_calore_ore_oggi
+  obiettivo: input_number.obiettivo_riscaldamento
+  # 8) prezzo corrente EUR/kWh (input_number). Se non esiste usa 0,25
+  tariffa: input_number.tariffa_energia
+  # 9) FACOLTATIVI: produzione fotovoltaico e consumo casa in W. Se non li hai lasciali cosi
+  fv: sensor.fotovoltaico_potenza
+  consumo_casa: sensor.casa_consumo
+  # ---- CALDAIA A GAS (acqua calda) ----
+  # 10) creato dal package caldaia_acqua_calda.yaml: non toccare
+  caldaia_accesa: binary_sensor.caldaia_accesa
+  # 11) POTENZA della presa/modulo che misura la caldaia (es. SONOFF MINI-ZB1GP)
+  caldaia_potenza: sensor.caldaia_presa_power
+  # 12) TEMPERATURA della sonda sul tubo acqua calda (es. SONOFF SNZB-02LD)
+  acqua_temperatura: sensor.acqua_calda_caldaia_temperature
+  # 13-17) creati dal package caldaia_acqua_calda.yaml: non toccare
+  gas_oggi: sensor.caldaia_gas_oggi
+  gas_mese: sensor.caldaia_gas_mese
+  minuti_oggi: sensor.caldaia_tempo_oggi
+  accensioni_oggi: sensor.caldaia_accensioni_oggi
+  tariffa_gas: input_number.tariffa_gas
+  # 18) temperatura di CASA: entity_id oppure parole del nome, tra [ ] provate in ordine
+  temp_interna:
+  - Soggiorno
+  - Salotto
+  # 19) temperatura ESTERNA: come sopra
+  temp_esterna:
+  - Esterno
+  - Outdoor
+show_icon: false
+show_name: false
+show_state: false
+tap_action:
+  action: none
+custom_fields:
+  corpo: |-
+    [[[
+    const st = hass.states;
+    const num = (id) => { const s = st[id]; if (!s) return null; const v = parseFloat(s.state); return isNaN(v) ? null : v; };
+    const watt = (id) => { const s = st[id]; const v = num(id); if (v === null) return null; return (s.attributes.unit_of_measurement === 'kW') ? v * 1000 : v; };
+    const fmtW = (w) => w >= 1000 ? (w / 1000).toFixed(2).replace('.', ',') + ' kW' : Math.round(w) + ' W';
+    const f1 = (v) => v === null ? '--' : v.toFixed(1).replace('.', ',');
+    const norm = (x) => String(x || '').toLowerCase().replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const trova = (nomi, dc) => {
+      const lista = Array.isArray(nomi) ? nomi : [nomi];
+      for (const nome of lista) {
+        if (!nome) continue;
+        if (st[nome]) { const x = num(nome); if (x !== null) return x; continue; }
+        const n = norm(nome);
+        const k = Object.keys(st).find(id => id.startsWith('sensor.') && st[id].attributes.device_class === dc
+          && (norm(st[id].attributes.friendly_name).includes(n) || norm(id).includes(n)) && num(id) !== null);
+        if (k) return num(k);
+      }
+      return null;
+    };
+    const tempByName = (nomi) => trova(nomi, 'temperature');
+
+    const v = variables;
+    const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+    // --- pompa di calore -> pavimento
+    const pSw = st[v.pdc_interruttore]; const pOnSw = pSw ? pSw.state === 'on' : true;
+    let pw = watt(v.pdc_potenza); if ((pw === null || pw <= 0) && num(v.pdc_corrente) !== null) pw = num(v.pdc_corrente) * 230; pw = pw || 0;
+    const soglia = num(v.pdc_soglia) !== null ? num(v.pdc_soglia) : 100;
+    const pdcOn = pOnSw && pw > soglia;
+    const ti = tempByName(v.temp_interna), te = tempByName(v.temp_esterna);
+    const tgt = num(v.obiettivo) === null ? 21 : num(v.obiettivo);
+    const heat = ti === null ? 0.5 : clamp((ti - (tgt - 4)) / 4, 0.1, 1);
+    const pipe = pdcOn ? `hsl(${Math.round(42 - 32 * heat)}, 95%, ${Math.round(50 + 10 * heat)}%)` : (pOnSw ? 'hsl(210,85%,62%)' : '#4b5563');
+    // --- caldaia -> acqua calda
+    const cEnt = st[v.caldaia_accesa];
+    const cw = watt(v.caldaia_potenza);
+    const gasOn = cEnt ? cEnt.state === 'on' : (cw !== null && cw > 8);
+    const tw = num(v.acqua_temperatura);
+    const twCol = tw === null ? '#64748b' : (tw < 32 ? '#38bdf8' : (tw < 45 ? '#fb923c' : '#ef4444'));
+    // --- testo
+    const statoP = pdcOn ? 'scalda' : (pOnSw ? 'in pausa' : 'spenta');
+    const statoC = gasOn ? 'acqua sanitaria in uso' : 'nessun prelievo';
+    const acc = pdcOn && gasOn ? '#fb923c' : (pdcOn ? '#fbbf24' : (gasOn ? '#f87171' : '#60a5fa'));
+    // --- scena
+    const fan = pdcOn ? 'spin .8s linear infinite' : (pOnSw ? 'spin 6s linear infinite' : 'none');
+    let waves = ''; if (pdcOn) { for (let i = 0; i < 3; i++) waves += `<svg class="wave" viewBox="0 0 12 40" style="left:${15 + i * 32}%;animation-delay:${(i * 0.5).toFixed(2)}s;opacity:${(0.4 + heat * 0.5).toFixed(2)}"><path d="M6 40 C0 33 12 27 6 20 C0 13 12 7 6 0" fill="none" stroke="${pipe}" stroke-width="2.2" stroke-linecap="round"/></svg>`; }
+    const flow = pdcOn ? 'flow 1.6s linear infinite' : (pOnSw ? 'flow 7s linear infinite' : 'none');
+    const flame = gasOn ? '<div class="fiamma" style="transform:scale(.7)"><i class="f1"></i><i class="f2"></i><i class="f3"></i></div>' : '<div class="pilota"></div>';
+    const pipeC = gasOn ? '#ef4444' : '#7f1d1d';
+    const caldo = tw !== null && tw >= 38;
+    let vap = ''; if (gasOn && caldo) { [58, 90].forEach((x, i) => { vap += `<path class="vap" style="animation-delay:${i * 0.7}s" d="M${x} 66 C${x - 4} 60 ${x + 4} 55 ${x} 49" fill="none" stroke="#e5e7eb" stroke-width="1.6" stroke-linecap="round"/>`; }); }
+    const rub = `<svg class="rubsvg" viewBox="0 0 100 92">
+      <path d="M0 24 H38" stroke="${pipeC}" stroke-width="5" stroke-linecap="round" fill="none"/>
+      ${gasOn ? '<path d="M0 24 H38" stroke="#fecaca" stroke-width="1.6" stroke-dasharray="4 7" fill="none" style="animation:flow .8s linear infinite"/>' : ''}
+      <rect x="36" y="14" width="14" height="20" rx="3" fill="#cbd5e1"/>
+      <rect x="40" y="6" width="6" height="9" fill="#94a3b8"/>
+      <rect x="32" y="2" width="22" height="5" rx="2.5" fill="${gasOn ? '#ef4444' : '#b91c1c'}"/>
+      <path d="M50 19 H66 Q74 19 74 27 V33" stroke="#cbd5e1" stroke-width="6" fill="none" stroke-linecap="round"/>
+      ${gasOn ? '<path d="M74 37 V72" stroke="#7dd3fc" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="6 3" style="animation:flow .5s linear infinite"/>' : '<circle class="drop" cx="74" cy="40" r="1.8" fill="#7dd3fc"/>'}
+      ${vap}
+      <path d="M50 70 H98 Q96 90 74 90 Q52 90 50 70 Z" fill="#e5e7eb"/>
+      <ellipse cx="74" cy="70" rx="24" ry="3.5" fill="#94a3b8"/>
+      ${gasOn ? '<ellipse cx="74" cy="70.5" rx="14" ry="2" fill="#7dd3fc" opacity=".8"/>' : ''}
+    </svg>`;
+    // --- riquadri
+    const tar = num(v.tariffa) || 0.25, tg = num(v.tariffa_gas) || 1.31;
+    const kO = num(v.pdc_kwh_oggi), oP = num(v.pdc_ore_oggi), gO = num(v.gas_oggi), gM = num(v.gas_mese), mO = num(v.minuti_oggi), nO = num(v.accensioni_oggi);
+    const pv = watt(v.fv), casa = watt(v.consumo_casa);
+    const sole = (pv === null || casa === null || casa <= 0) ? null : Math.round(Math.min(pv / casa, 1) * 100);
+    const durata = (h) => { if (h === null) return '--'; const m = Math.round(h * 60); return m >= 60 ? Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm' : m + ' min'; };
+    const eur = (x, t) => x === null ? '' : (x * t).toFixed(2).replace('.', ',') + ' €';
+    const tile = (ic, lab, val, sub, col) => `<div class="tl"><div class="tl-h"><ha-icon icon="${ic}" style="--mdc-icon-size:14px;color:${col}"></ha-icon>${lab}</div><div class="tl-v">${val}</div><div class="tl-s">${sub}</div></div>`;
+    const barMin = 15, barMax = 25, pos = (x) => clamp((x - barMin) / (barMax - barMin) * 100, 0, 100);
+    return `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start">
+      <div>
+        <div style="font-size:11px;letter-spacing:1.5px;color:#9ca3af;font-weight:700">PAVIMENTO · ACQUA CALDA</div>
+        <div style="font-size:42px;font-weight:800;color:#f3f4f6;line-height:1.05">${f1(ti)}°</div>
+        <div style="font-size:12px;color:#d1d5db;display:flex;align-items:center;gap:6px"><span style="width:8px;height:8px;border-radius:50%;background:${acc};box-shadow:0 0 8px ${acc}"></span>Pompa ${statoP} · ${statoC}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:11px;color:#9ca3af">Obiettivo</div>
+        <div style="font-size:26px;font-weight:800;color:${pdcOn ? '#fbbf24' : '#60a5fa'}">${f1(tgt)}°</div>
+        <div style="font-size:11px;color:#9ca3af">Fuori ${f1(te)}°</div>
+      </div>
+    </div>
+    <div class="scena">
+      <div class="lato">
+        <div class="tit">POMPA → PAVIMENTO</div>
+        <div class="riga">
+          <div class="pdc" style="border-color:${pdcOn ? '#fbbf2488' : 'rgba(255,255,255,.1)'}">
+            <div class="tag" style="background:${pdcOn ? '#fbbf24' : 'rgba(0,0,0,.45)'};color:${pdcOn ? '#111' : '#9ca3af'}">${pdcOn ? 'ON' : (pOnSw ? 'ECO' : 'OFF')}</div>
+            <div class="fan" style="border-color:${pdcOn ? '#fbbf24' : '#4b5563'}aa"><div class="blades" style="animation:${fan}"><i></i><i></i><i></i></div><b class="hub"></b></div>
+            <div class="watt">${pdcOn ? fmtW(pw) : ''}</div>
+          </div>
+          <div class="area">${waves}
+            <div class="aria" style="height:${pdcOn ? Math.round((0.25 + heat * 0.6) * 100) : 0}%;background:linear-gradient(to top, color-mix(in srgb, ${pipe} 35%, transparent), transparent)"></div>
+            <svg class="mass" viewBox="0 0 160 24" preserveAspectRatio="none"><rect width="160" height="24" fill="#1f2937"/><rect width="160" height="4" fill="${pipe}" opacity="${pdcOn ? 0.8 : 0.4}"/><path d="M6 9 H154 V15 H6 V21 H154" fill="none" stroke="${pipe}" stroke-width="2.6" stroke-dasharray="8 6" stroke-linecap="round" style="animation:${flow}"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="lato">
+        <div class="tit">CALDAIA → RUBINETTO</div>
+        <div class="riga">
+          <div class="cald" style="box-shadow:${gasOn ? '0 0 16px rgba(248,113,113,.35)' : '0 4px 10px rgba(0,0,0,.4)'}">
+            <div class="tag" style="background:${gasOn ? '#f87171' : 'rgba(0,0,0,.6)'};color:${gasOn ? '#111' : '#d1d5db'}">${gasOn ? 'ON' : 'OFF'}</div>
+            <div class="vetro" style="border-color:${gasOn ? '#f87171aa' : '#9ca3af66'}">${flame}</div>
+            <div class="watt dark">${cw === null ? '' : fmtW(cw)}</div>
+          </div>
+          <div class="rubinetto">
+            ${rub}
+            <div class="temp" style="color:${twCol}">${tw === null ? '--' : f1(tw)}°</div>
+            <div class="sub">${gasOn ? 'rubinetto aperto' : 'nessun prelievo'}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:10px">
+      <div style="position:relative;height:6px;border-radius:6px;background:rgba(255,255,255,0.08)">
+        <div style="position:absolute;left:0;top:0;bottom:0;width:${ti === null ? 0 : pos(ti)}%;border-radius:6px;background:linear-gradient(90deg,#60a5fa,#fbbf24)"></div>
+        <div style="position:absolute;left:calc(${pos(tgt)}% - 2px);top:-5px;width:4px;height:16px;border-radius:2px;background:#f9fafb;box-shadow:0 0 6px #fff"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:#6b7280;margin-top:4px"><span>${barMin}°</span><span>${barMax}°</span></div>
+    </div>
+    <div class="tiles">
+      ${tile('mdi:lightning-bolt-circle', 'Pompa oggi', kO === null ? '--' : kO.toFixed(1).replace('.', ',') + ' kWh', eur(kO, tar), '#fbbf24')}
+      ${tile('mdi:timer-sand', 'Pompa accesa', durata(oP), 'oggi', '#fbbf24')}
+      ${tile('mdi:solar-power-variant', 'Dal sole', sole === null ? '--' : sole + '%', 'adesso', '#facc15')}
+      ${tile('mdi:fire', 'Gas oggi', gO === null ? '--' : gO.toFixed(2).replace('.', ',') + ' Smc', eur(gO, tg), '#f87171')}
+      ${tile('mdi:faucet', 'Acqua sanitaria', durata(mO), nO === null ? 'oggi' : Math.round(nO) + (Math.round(nO) === 1 ? ' accensione' : ' accensioni'), '#38bdf8')}
+      ${tile('mdi:calendar-month', 'Gas mese', gM === null ? '--' : gM.toFixed(1).replace('.', ',') + ' Smc', eur(gM, tg), '#fb923c')}
+    </div>`;
+    ]]]
+  comandi:
+    card:
+      type: grid
+      columns: 3
+      square: false
+      cards:
+      - type: custom:button-card
+        name: −0,5°
+        show_icon: false
+        tap_action:
+          action: perform-action
+          perform_action: input_number.decrement
+          target:
+            entity_id: input_number.obiettivo_riscaldamento
+        styles:
+          card:
+          - height: 38px
+          - border-radius: 12px
+          - background: rgba(255,255,255,0.05)
+          - border: 1px solid rgba(255,255,255,0.08)
+          - box-shadow: none
+          - padding: 0 8px
+          name:
+          - font-size: 13px
+          - font-weight: '600'
+          - color: '#e5e7eb'
+          grid:
+          - grid-template-areas: '"n"'
+          - grid-template-columns: 1fr
+      - type: custom:button-card
+        name: +0,5°
+        show_icon: false
+        tap_action:
+          action: perform-action
+          perform_action: input_number.increment
+          target:
+            entity_id: input_number.obiettivo_riscaldamento
+        styles:
+          card:
+          - height: 38px
+          - border-radius: 12px
+          - background: rgba(255,255,255,0.05)
+          - border: 1px solid rgba(255,255,255,0.08)
+          - box-shadow: none
+          - padding: 0 8px
+          name:
+          - font-size: 13px
+          - font-weight: '600'
+          - color: '#e5e7eb'
+          grid:
+          - grid-template-areas: '"n"'
+          - grid-template-columns: 1fr
+      - type: custom:button-card
+        name: Storico
+        show_icon: true
+        tap_action:
+          action: more-info
+          entity: sensor.acqua_calda_caldaia_temperature
+        styles:
+          card:
+          - height: 38px
+          - border-radius: 12px
+          - background: rgba(255,255,255,0.05)
+          - border: 1px solid rgba(255,255,255,0.08)
+          - box-shadow: none
+          - padding: 0 8px
+          name:
+          - font-size: 13px
+          - font-weight: '600'
+          - color: '#e5e7eb'
+          grid:
+          - grid-template-areas: '"i n"'
+          - grid-template-columns: 22px 1fr
+          icon:
+          - color: '#38bdf8'
+        icon: mdi:chart-line
+        size: 18px
+styles:
+  grid:
+  - grid-template-areas: '"corpo" "comandi"'
+  - grid-template-columns: 1fr
+  - row-gap: 12px
+  card:
+  - padding: 16px
+  - border-radius: 20px
+  - background: linear-gradient(160deg,#1c1f24 0%,#14161a 100%)
+  - border: 1.5px solid rgba(251,146,60,0.45)
+  custom_fields:
+    corpo:
+    - text-align: left
+extra_styles: |
+  @keyframes rise { 0% { transform: translateY(0) scaleY(.7); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-58px) scaleY(1.1); opacity: 0; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes flow { to { stroke-dashoffset: -34; } }
+  @keyframes bus { to { background-position: 40px 0; } }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .tl { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 7px 9px; }
+  .tl-h { display: flex; align-items: center; gap: 4px; font-size: 10px; color: #9ca3af; font-weight: 600; }
+  .tl-v { font-size: 15px; font-weight: 800; color: #f3f4f6; margin-top: 2px; white-space: nowrap; }
+  .tl-s { font-size: 10px; color: #6b7280; min-height: 12px; }
+  .grill { display: flex; flex-direction: column; gap: 3px; width: 70%; }
+  .grill i { height: 2px; border-radius: 2px; background: rgba(255,255,255,0.10); }
+  .wave { position: absolute; width: 12px; height: 40px; animation: rise 2.6s ease-out infinite; }
+
+  @keyframes flick { 0%,100% { transform: translateX(-50%) scaleY(1) rotate(-2deg); } 25% { transform: translateX(-50%) scaleY(1.12) rotate(3deg); } 50% { transform: translateX(-50%) scaleY(.92) rotate(-3deg); } 75% { transform: translateX(-50%) scaleY(1.08) rotate(2deg); } }
+  @keyframes pil { 0%,100% { opacity: .6; } 50% { opacity: 1; } }
+  .fiamma { position: relative; width: 46px; height: 60px; transform-origin: bottom center; }
+  .fiamma i { position: absolute; left: 50%; bottom: 0; border-radius: 50% 50% 45% 45% / 62% 62% 38% 38%; transform-origin: bottom center; animation: flick .9s ease-in-out infinite; }
+  .fiamma .f1 { width: 40px; height: 58px; background: radial-gradient(ellipse at 50% 80%, #fde047 0%, #fb923c 45%, rgba(239,68,68,.85) 75%, transparent 76%); filter: blur(.4px); }
+  .fiamma .f2 { width: 26px; height: 40px; background: radial-gradient(ellipse at 50% 80%, #fff7cc 0%, #fde047 50%, rgba(251,146,60,.9) 80%, transparent 81%); animation-duration: .7s; animation-delay: .1s; }
+  .fiamma .f3 { width: 14px; height: 18px; background: radial-gradient(ellipse at 50% 70%, #bfdbfe 0%, #3b82f6 70%, transparent 71%); animation-duration: .5s; }
+  .pilota { width: 8px; height: 12px; border-radius: 50% 50% 45% 45% / 62% 62% 38% 38%; background: radial-gradient(ellipse at 50% 70%, #bfdbfe, #3b82f6); animation: pil 1.6s ease-in-out infinite; }
+
+  @keyframes drip { 0%,60% { transform: translateY(0); opacity: 0; } 70% { opacity: 1; } 100% { transform: translateY(28px); opacity: 0; } }
+  .scena { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; margin-top: 12px; }
+  .lato { min-width: 0; border-radius: 14px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); padding: 8px; }
+  .tit { font-size: 9px; font-weight: 800; letter-spacing: .8px; color: #9ca3af; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .riga { display: flex; align-items: flex-end; gap: 6px; height: 118px; }
+  .pdc, .cald { width: 70px; height: 114px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 0; box-sizing: border-box; flex: none; border: 1.5px solid; }
+  .pdc { background: linear-gradient(160deg,#30353d,#1b1f24); }
+  .cald { background: linear-gradient(160deg,#f3f4f6,#cfd3d9); border-color: rgba(255,255,255,.25); }
+  .tag { font-size: 9px; font-weight: 800; padding: 1px 7px; border-radius: 6px; }
+  .fan { width: 50px; height: 50px; border-radius: 50%; border: 3px solid; background: radial-gradient(circle,#15181c 60%,#0d0f12); display: flex; align-items: center; justify-content: center; position: relative; }
+  .blades { width: 42px; height: 42px; position: relative; }
+  .blades i { position: absolute; left: 18px; top: 1px; width: 6px; height: 20px; border-radius: 6px 6px 2px 2px; background: linear-gradient(#cbd5e1,#6b7280); transform-origin: 3px 20px; }
+  .blades i:nth-child(2) { transform: rotate(120deg); }
+  .blades i:nth-child(3) { transform: rotate(240deg); }
+  .hub { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #d1d5db; }
+  .watt { font-size: 10px; font-weight: 800; color: #fbbf24; min-height: 12px; }
+  .watt.dark { color: #374151; }
+  .vetro { width: 48px; height: 52px; border-radius: 9px; border: 3px solid; background: radial-gradient(circle at 50% 80%, #1a1210, #0b0b0d 70%); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 3px; box-sizing: border-box; overflow: hidden; }
+  .vetro .fiamma { width: 36px; height: 46px; }
+  .area { position: relative; flex: 1; height: 114px; overflow: hidden; }
+  .area .wave { bottom: 26px; height: 30px; }
+  .aria { position: absolute; left: 0; right: 0; bottom: 22px; max-height: 80px; }
+  .mass { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 22px; }
+  .rubinetto { position: relative; flex: 1; min-width: 0; height: 114px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; margin-left: -6px; }
+  .rubsvg { width: 100%; height: 78px; display: block; }
+  .rubsvg .drop { animation: drip 2.4s ease-in infinite; }
+  .rubsvg .vap { animation: vap 2.2s ease-out infinite; opacity: 0; }
+  @keyframes vap { 0% { transform: translateY(6px); opacity: 0; } 40% { opacity: .7; } 100% { transform: translateY(-8px); opacity: 0; } }
+  .temp { font-size: 20px; font-weight: 800; line-height: 1; }
+  .sub { font-size: 9px; color: #6b7280; margin-top: 2px; }

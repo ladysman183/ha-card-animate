@@ -1,0 +1,90 @@
+# =====================================================================
+#  CALDAIA A GAS (acqua calda) - package
+#  File: /config/packages/caldaia_acqua_calda.yaml
+#  di Ladysman183 - github.com/ladysman183/ha-card-animate
+#
+#  PRIMA DI TUTTO: sostituisci sensor.caldaia_presa_power con il sensore
+#  di POTENZA della tua presa/modulo sulla caldaia (Ctrl+F, 1 punto solo).
+#  Soglia: sopra 8 W = bruciatore acceso. Guarda quanti W fa la TUA
+#  caldaia a riposo e accesa e, se serve, cambia il numero 8 qui sotto.
+#
+#  Crea:
+#   - binary_sensor.caldaia_accesa   (sopra 8 W = bruciatore acceso)
+#   - sensor.caldaia_tempo_oggi       (ore di acqua calda oggi)
+#   - sensor.caldaia_accensioni_oggi  (quante volte e' partita oggi)
+#   - sensor.caldaia_gas_totale / _oggi / _mese  (Smc stimati)
+#   - input_number.caldaia_consumo_gas_ora  (Smc/h quando e' accesa: vedi README)
+#   - input_number.tariffa_gas              (EUR/Smc tutto compreso, dalla bolletta)
+#  DOPO IL RIAVVIO imposta i due aiutanti in Impostazioni -> Aiutanti.
+# =====================================================================
+
+input_number:
+  caldaia_consumo_gas_ora:
+    name: Caldaia consumo gas ora
+    icon: mdi:fire
+    min: 0.5
+    max: 3
+    step: 0.05
+    unit_of_measurement: "Smc/h"
+    mode: box
+  tariffa_gas:
+    name: Tariffa gas
+    icon: mdi:currency-eur
+    min: 0.5
+    max: 3
+    step: 0.01
+    unit_of_measurement: "EUR/Smc"
+    mode: box
+
+template:
+  - binary_sensor:
+      - name: Caldaia accesa
+        unique_id: caldaia_accesa
+        device_class: running
+        icon: mdi:fire
+        state: "{{ states('sensor.caldaia_presa_power') | float(0) > 8 }}"
+        delay_on: "00:00:10"
+        delay_off: "00:00:30"
+  - sensor:
+      - name: Caldaia portata gas
+        unique_id: caldaia_portata_gas
+        unit_of_measurement: "Smc/h"
+        icon: mdi:fire
+        state: >
+          {{ states('input_number.caldaia_consumo_gas_ora') | float(1.8)
+             if is_state('binary_sensor.caldaia_accesa', 'on') else 0 }}
+
+sensor:
+  - platform: integration
+    source: sensor.caldaia_portata_gas
+    name: Caldaia gas totale
+    unique_id: caldaia_gas_totale
+    unit_time: h
+    round: 3
+    method: left
+    max_sub_interval:
+      minutes: 1
+  - platform: history_stats
+    name: Caldaia tempo oggi
+    unique_id: caldaia_tempo_oggi
+    entity_id: binary_sensor.caldaia_accesa
+    state: "on"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+  - platform: history_stats
+    name: Caldaia accensioni oggi
+    unique_id: caldaia_accensioni_oggi
+    entity_id: binary_sensor.caldaia_accesa
+    state: "on"
+    type: count
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+
+utility_meter:
+  caldaia_gas_oggi:
+    source: sensor.caldaia_gas_totale
+    cycle: daily
+  caldaia_gas_mese:
+    source: sensor.caldaia_gas_totale
+    cycle: monthly
