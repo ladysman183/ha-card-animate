@@ -9,7 +9,7 @@ Guarda le anteprime, scegli quella che ti piace e apri la sua cartella: dentro t
 
 <table>
 <tr>
-<td align="center"><a href="pavimento-acqua-calda"><img src="pavimento-acqua-calda/img/card.gif" width="340"></a><br><b>Pompa di calore → pavimento · Caldaia a gas → acqua calda</b><br>Fiamma, rubinetto che scorre, temperatura dell'acqua, gas stimato in Smc ed €<br><a href="pavimento-acqua-calda">Apri la card →</a></td>
+<td align="center"><a href="pavimento-acqua-calda"><img src="pavimento-acqua-calda/card.gif" width="340"></a><br><b>Pompa di calore → pavimento · Caldaia a gas → acqua calda</b><br>Fiamma, rubinetto che scorre, temperatura dell'acqua, gas stimato in Smc ed €<br><a href="pavimento-acqua-calda">Apri la card →</a></td>
 </tr>
 </table>
 

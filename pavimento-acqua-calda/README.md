@@ -6,7 +6,7 @@ che prepara l'**acqua calda sanitaria** per il rubinetto.
 
 **Rendi smart una caldaia vecchia con meno di 40 € e senza toccare la caldaia.**
 
-<p align="center"><img src="img/card.gif" width="420" alt="Card animata pompa di calore e caldaia"></p>
+<p align="center"><img src="card.gif" width="420" alt="Card animata pompa di calore e caldaia"></p>
 
 > ⭐ **Ti piace? Lascia una stella in alto a destra!** Mi aiuta a pubblicarne altre, sempre gratis e in italiano.
 
@@ -115,7 +115,7 @@ No, è una **stima** (tempo acceso × consumo orario). Con il valore giusto dell
 |---|---|
 | `card_pavimento_acqua_calda.yaml` | la card da incollare |
 | `caldaia_acqua_calda.yaml` | package: caldaia accesa, minuti, accensioni, gas oggi/mese, aiutanti |
-| `img/` | GIF e anteprima |
+| `card.gif` | animazione della card |
 
 ---
 
