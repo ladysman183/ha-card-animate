@@ -95,6 +95,13 @@ Poi crea la cartella `/config/packages`.
 | "Sensore non trovato" sul piano cottura | metti il tuo sensore di potenza in `variables → potenza` |
 | I pulsanti ±0,5° della caldaia non fanno niente | il termostato va cambiato anche nei 3 pulsanti in fondo alla card (Cmd/Ctrl + F) |
 
+## 🔗 Altri progetti
+- 🌡️ [Card temperature di casa](https://github.com/ladysman183/ha-card-temperature): tutte le temperature di casa in un pulsante animato
+- 📆 [Calendario e promemoria](https://github.com/ladysman183/ha-calendario-promemoria)
+- 🗑️ [Card raccolta differenziata](https://github.com/ladysman183/ha-card-spazzatura)
+- ⏰ [Ulanzi TC001 / AWTRIX NG + Home Assistant](https://github.com/ladysman183/ulanzi-awtrix-ng-home-assistant)
+- 💧 [Contatore acqua smart](https://github.com/ladysman183/contatore-acqua-smart)
+
 ## ❤️ Licenza
 
 Gratis per tutti, nello spirito della community di Home Assistant. Se la condividi o la modifichi, cita il canale 🙏
