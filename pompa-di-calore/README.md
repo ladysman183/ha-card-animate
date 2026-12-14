@@ -2,11 +2,11 @@
 
 | V1 BASE | V2 PRO |
 |---|---|
-| ![V1](img/v1_base.png) | ![V2](img/v2_pro.png) |
+| ![V1](v1_base.gif) | ![V2](v2_pro.gif) |
 
 | V3 ACQUA CALDA · scalda il pavimento | V3 ACQUA CALDA · scalda l'acqua |
 |---|---|
-| ![V3 pavimento](img/v3_pavimento.png) | ![V3 acqua](img/v3_acqua_calda.png) |
+| ![V3 pavimento](img/v3_pavimento.png) | ![V3 acqua](v3_acqua_calda.gif) |
 
 Tre versioni della stessa card. Puoi installarne una o tutte: **usano tutte lo stesso package**.
 

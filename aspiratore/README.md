@@ -2,7 +2,7 @@
 
 | A · Bidone ciclone | C · HUD vortice | C · spento |
 |---|---|---|
-| ![A](img/A_ciclone.png) | ![C](img/C_hud.png) | ![C spento](img/C_spento.png) |
+| ![A](A_ciclone.gif) | ![C](C_hud.gif) | ![C spento](img/C_spento.png) |
 
 Due card per un aspiratore collegato a una **presa smart con misura dei consumi**. Possono usare lo stesso package.
 

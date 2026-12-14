@@ -4,7 +4,7 @@
 
 | Tutte e due accese | Solo pompa di calore |
 |---|---|
-| ![ibrido](img/ibrido.png) | ![pompa](img/solo_pompa.png) |
+| ![ibrido](ibrido.gif) | ![pompa](img/solo_pompa.png) |
 
 Tutto l'impianto in una sola card:
 

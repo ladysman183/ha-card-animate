@@ -2,7 +2,7 @@
 
 | Sta scaldando | In pausa |
 |---|---|
-| ![scalda](img/scalda.png) | ![pausa](img/pausa.png) |
+| ![scalda](caldaia.gif) | ![pausa](img/pausa.png) |
 
 Card animata per chi si scalda con la **caldaia a gas e i termosifoni**.
 

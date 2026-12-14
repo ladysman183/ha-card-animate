@@ -19,9 +19,9 @@ Guarda le anteprime, scegli quella che ti piace e apri la sua cartella: dentro t
 
 <table>
 <tr>
-<td align="center" width="33%"><a href="pompa-di-calore"><img src="pompa-di-calore/img/v1_base.png" width="260"></a><br><b>V1 BASE</b><br>Scena animata, obiettivo ±0,5°<br><a href="pompa-di-calore">Apri la card →</a></td>
-<td align="center" width="33%"><a href="pompa-di-calore"><img src="pompa-di-calore/img/v2_pro.png" width="260"></a><br><b>V2 PRO</b><br>+ consumi, costi, ore, fotovoltaico<br><a href="pompa-di-calore">Apri la card →</a></td>
-<td align="center" width="33%"><a href="pompa-di-calore"><img src="pompa-di-calore/img/v3_acqua_calda.png" width="260"></a><br><b>V3 ACQUA CALDA</b><br>Pavimento + bollitore con valvola 3 vie<br><a href="pompa-di-calore">Apri la card →</a></td>
+<td align="center" width="33%"><a href="pompa-di-calore"><img src="pompa-di-calore/v1_base.gif" width="260"></a><br><b>V1 BASE</b><br>Scena animata, obiettivo ±0,5°<br><a href="pompa-di-calore">Apri la card →</a></td>
+<td align="center" width="33%"><a href="pompa-di-calore"><img src="pompa-di-calore/v2_pro.gif" width="260"></a><br><b>V2 PRO</b><br>+ consumi, costi, ore, fotovoltaico<br><a href="pompa-di-calore">Apri la card →</a></td>
+<td align="center" width="33%"><a href="pompa-di-calore"><img src="pompa-di-calore/v3_acqua_calda.gif" width="260"></a><br><b>V3 ACQUA CALDA</b><br>Pavimento + bollitore con valvola 3 vie<br><a href="pompa-di-calore">Apri la card →</a></td>
 </tr>
 </table>
 
@@ -29,8 +29,8 @@ Guarda le anteprime, scegli quella che ti piace e apri la sua cartella: dentro t
 
 <table>
 <tr>
-<td align="center" width="50%"><a href="caldaia-gas"><img src="caldaia-gas/img/scalda.png" width="300"></a><br><b>Caldaia a gas + termosifoni</b><br>Fiamma che modula, termosifoni che si scaldano<br><a href="caldaia-gas">Apri la card →</a></td>
-<td align="center" width="50%"><a href="ibrido"><img src="ibrido/img/ibrido.png" width="300"></a><br><b>Centrale termica ibrida</b><br>Pompa di calore + gas + termosifoni + pavimento + acqua calda<br><a href="ibrido">Apri la card →</a></td>
+<td align="center" width="50%"><a href="caldaia-gas"><img src="caldaia-gas/caldaia.gif" width="300"></a><br><b>Caldaia a gas + termosifoni</b><br>Fiamma che modula, termosifoni che si scaldano<br><a href="caldaia-gas">Apri la card →</a></td>
+<td align="center" width="50%"><a href="ibrido"><img src="ibrido/ibrido.gif" width="300"></a><br><b>Centrale termica ibrida</b><br>Pompa di calore + gas + termosifoni + pavimento + acqua calda<br><a href="ibrido">Apri la card →</a></td>
 </tr>
 </table>
 
@@ -38,8 +38,8 @@ Guarda le anteprime, scegli quella che ti piace e apri la sua cartella: dentro t
 
 <table>
 <tr>
-<td align="center" width="50%"><a href="piano-cottura"><img src="piano-cottura/img/gas.png" width="300"></a><br><b>Gas</b><br>Fiamme blu che si accendono con i watt<br><a href="piano-cottura">Apri la card →</a></td>
-<td align="center" width="50%"><a href="piano-cottura"><img src="piano-cottura/img/induzione.png" width="300"></a><br><b>Induzione</b><br>Zone che pulsano, livello 0–9<br><a href="piano-cottura">Apri la card →</a></td>
+<td align="center" width="50%"><a href="piano-cottura"><img src="piano-cottura/gas.gif" width="300"></a><br><b>Gas</b><br>Fiamme blu che si accendono con i watt<br><a href="piano-cottura">Apri la card →</a></td>
+<td align="center" width="50%"><a href="piano-cottura"><img src="piano-cottura/induzione.gif" width="300"></a><br><b>Induzione</b><br>Zone che pulsano, livello 0–9<br><a href="piano-cottura">Apri la card →</a></td>
 </tr>
 </table>
 
@@ -47,8 +47,8 @@ Guarda le anteprime, scegli quella che ti piace e apri la sua cartella: dentro t
 
 <table>
 <tr>
-<td align="center" width="50%"><a href="aspiratore"><img src="aspiratore/img/A_ciclone.png" width="300"></a><br><b>A · Bidone ciclone</b><br>Vortice, livello del bidone, pulsante Svuotato<br><a href="aspiratore">Apri la card →</a></td>
-<td align="center" width="50%"><a href="aspiratore"><img src="aspiratore/img/C_hud.png" width="300"></a><br><b>C · HUD vortice</b><br>Quadrante con anello di potenza e polvere risucchiata<br><a href="aspiratore">Apri la card →</a></td>
+<td align="center" width="50%"><a href="aspiratore"><img src="aspiratore/A_ciclone.gif" width="300"></a><br><b>A · Bidone ciclone</b><br>Vortice, livello del bidone, pulsante Svuotato<br><a href="aspiratore">Apri la card →</a></td>
+<td align="center" width="50%"><a href="aspiratore"><img src="aspiratore/C_hud.gif" width="300"></a><br><b>C · HUD vortice</b><br>Quadrante con anello di potenza e polvere risucchiata<br><a href="aspiratore">Apri la card →</a></td>
 </tr>
 </table>
 

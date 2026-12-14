@@ -2,7 +2,7 @@
 
 | Gas | Induzione |
 |---|---|
-| ![Gas](img/gas.png) | ![Induzione](img/induzione.png) |
+| ![Gas](gas.gif) | ![Induzione](induzione.gif) |
 
 Due grafiche diverse per lo stesso piano cottura, guidate dal suo **sensore di potenza**. Scegli quella che ti piace, oppure usale tutte e due.
 
