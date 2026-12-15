@@ -97,6 +97,7 @@ Poi crea la cartella `/config/packages`.
 
 ## 🔗 Altri progetti
 - 🌡️ [Card temperature di casa](https://github.com/ladysman183/ha-card-temperature): tutte le temperature di casa in un pulsante animato
+- 📬 [Cassetta della posta smart](https://github.com/ladysman183/ha-card-posta): sai subito quando arriva la posta
 - 📆 [Calendario e promemoria](https://github.com/ladysman183/ha-calendario-promemoria)
 - 🗑️ [Card raccolta differenziata](https://github.com/ladysman183/ha-card-spazzatura)
 - ⏰ [Ulanzi TC001 / AWTRIX NG + Home Assistant](https://github.com/ladysman183/ulanzi-awtrix-ng-home-assistant)
